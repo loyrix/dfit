@@ -50,7 +50,11 @@ export function Nav({ offsetForOffer = false, locale = "en", dict }: NavProps) {
     >
       <div className="max-w-6xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between">
         {/* Logo */}
-        <Link href={homeHref} className="flex items-center gap-2.5 group" aria-label={dict?.homeAria ?? "LogMyPlate home"}>
+        <Link
+          href={homeHref}
+          className="flex items-center gap-2.5 group"
+          aria-label={dict?.homeAria ?? "LogMyPlate home"}
+        >
           <Image
             src="/icon.png"
             alt="LogMyPlate icon"
@@ -67,7 +71,10 @@ export function Nav({ offsetForOffer = false, locale = "en", dict }: NavProps) {
         </Link>
 
         {/* Desktop nav */}
-        <nav className="hidden md:flex items-center gap-7" aria-label={dict?.mainNavAria ?? "Main navigation"}>
+        <nav
+          className="hidden md:flex items-center gap-7"
+          aria-label={dict?.mainNavAria ?? "Main navigation"}
+        >
           {navLinks.map((link) => (
             <Link
               key={link.href}
@@ -103,7 +110,9 @@ export function Nav({ offsetForOffer = false, locale = "en", dict }: NavProps) {
           <ThemeToggle />
           <button
             onClick={() => setMenuOpen((v) => !v)}
-            aria-label={menuOpen ? (dict?.closeMenuAria ?? "Close menu") : (dict?.openMenuAria ?? "Open menu")}
+            aria-label={
+              menuOpen ? (dict?.closeMenuAria ?? "Close menu") : (dict?.openMenuAria ?? "Open menu")
+            }
             className="w-9 h-9 flex items-center justify-center rounded-full transition-all"
             style={{
               background: "var(--surface-200)",

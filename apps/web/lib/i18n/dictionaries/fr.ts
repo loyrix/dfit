@@ -138,7 +138,8 @@ export const frDictionary: Dictionary = {
         "Échangez directement avec votre conseiller en nutrition IA au sujet de vos repas de la journée ou de la semaine passée :",
       bullet1: "Vérifiez si votre apport en protéines a été atteint de façon équilibrée.",
       bullet2: "Identifiez les moments de la journée propices aux fringales ou aux excès.",
-      bullet3: "Recevez des suggestions personnalisées d'alternatives saines basées sur vos aliments favoris.",
+      bullet3:
+        "Recevez des suggestions personnalisées d'alternatives saines basées sur vos aliments favoris.",
       altChat: "Discussion interactive avec le conseiller en nutrition IA",
       altWeeklySummary: "Bilan hebdomadaire des habitudes nutritionnelles",
     },

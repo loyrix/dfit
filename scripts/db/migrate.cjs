@@ -279,7 +279,9 @@ async function appliedVersions(tableName) {
 function resolveRollbackVersions(appliedVersionsDesc, target) {
   if (!target) return [appliedVersionsDesc[0]];
 
-  if (/^\d+$/.test(target)) {
+  // A 14-digit value is a migration version, not a number of steps. Reading it as
+  // a count would roll back every applied migration.
+  if (/^\d{1,3}$/.test(target)) {
     return appliedVersionsDesc.slice(0, Number(target));
   }
 

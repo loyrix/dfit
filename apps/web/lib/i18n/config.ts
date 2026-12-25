@@ -166,9 +166,23 @@ export const FOOD_SLUGS: Record<string, Record<Locale, string>> = {
   roti: { en: "roti", es: "roti", "pt-br": "roti", de: "roti", fr: "roti", ja: "roti" },
   dal: { en: "dal", es: "dal", "pt-br": "dal", de: "dal", fr: "dal", ja: "dal" },
   rice: { en: "rice", es: "arroz", "pt-br": "arroz", de: "reis", fr: "riz", ja: "rice" },
-  paneer: { en: "paneer", es: "paneer", "pt-br": "paneer", de: "paneer", fr: "paneer", ja: "paneer" },
+  paneer: {
+    en: "paneer",
+    es: "paneer",
+    "pt-br": "paneer",
+    de: "paneer",
+    fr: "paneer",
+    ja: "paneer",
+  },
   idli: { en: "idli", es: "idli", "pt-br": "idli", de: "idli", fr: "idli", ja: "idli" },
-  paratha: { en: "paratha", es: "paratha", "pt-br": "paratha", de: "paratha", fr: "paratha", ja: "paratha" },
+  paratha: {
+    en: "paratha",
+    es: "paratha",
+    "pt-br": "paratha",
+    de: "paratha",
+    fr: "paratha",
+    ja: "paratha",
+  },
 };
 
 /**

@@ -1,5 +1,21 @@
 import type { NutritionistContext } from "./nutritionist-context.js";
 
+/** "Non-veg", "not vegetarian" and similar must not read as a vegetarian diet. */
+const NEGATED_DIET = /\b(?:non|not|no)[\s-]*(?:an?\s+)?veg/;
+
+const buildDietQualifiedMealPrompt = (context: NutritionistContext): string => {
+  const prefs = (context.userMemory?.dietaryPreferences ?? [])
+    .map((p) => p.toLowerCase())
+    .filter((p) => !NEGATED_DIET.test(p));
+  if (prefs.some((p) => /\bvegan\b/.test(p))) {
+    return "Suggest a high-protein vegan breakfast";
+  }
+  if (prefs.some((p) => /\bveg(?:etarian)?\b/.test(p))) {
+    return "Suggest a high-protein vegetarian breakfast";
+  }
+  return "Suggest a high-protein Indian breakfast";
+};
+
 export const generateSuggestedPrompts = (context: NutritionistContext): string[] => {
   const prompts: string[] = [];
 
@@ -22,9 +38,25 @@ export const generateSuggestedPrompts = (context: NutritionistContext): string[]
     prompts.push("How's my protein intake?");
   }
 
+  const topFrequent = context.frequentFoods?.[0]?.displayName;
+  if (topFrequent && prompts.length < 4) {
+    prompts.push(`How can I make ${topFrequent} more balanced?`);
+  }
+
+  const weekend = context.trends?.weekdayVsWeekend;
+  if (
+    weekend &&
+    weekend.weekdayTrackedDays >= 2 &&
+    weekend.weekendTrackedDays >= 1 &&
+    weekend.weekendAvgCalories - weekend.weekdayAvgCalories >= 250 &&
+    prompts.length < 4
+  ) {
+    prompts.push("Why are my weekend calories higher?");
+  }
+
   if (prompts.length < 4) {
     const general = [
-      "Suggest a high-protein Indian breakfast",
+      buildDietQualifiedMealPrompt(context),
       "Am I eating enough fiber?",
       "What should I change this week?",
       "How can I improve my meal timing?",
@@ -55,7 +87,9 @@ export const generateFollowUpSuggestions = (
     }
   }
 
-  if (context.weekSummary.activeDays >= 3) {
+  if ((context.trends?.activeDays ?? 0) >= 5) {
+    suggestions.push("What is my biggest macro gap this month?");
+  } else if (context.weekSummary.activeDays >= 3) {
     suggestions.push("How's my weekly balance looking?");
   }
 

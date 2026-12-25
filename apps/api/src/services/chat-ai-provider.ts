@@ -3,8 +3,55 @@ import { GeminiChatAiProvider } from "./gemini-chat-ai-provider.js";
 import { MockChatAiProvider } from "./mock-chat-ai-provider.js";
 import { VertexChatAiProvider } from "./vertex-chat-ai-provider.js";
 
+export type ChatToolSchema = {
+  type: "OBJECT" | "STRING" | "INTEGER" | "NUMBER" | "BOOLEAN" | "ARRAY";
+  description?: string;
+  enum?: string[];
+  properties?: Record<string, ChatToolSchema>;
+  items?: ChatToolSchema;
+  required?: string[];
+};
+
+export type ChatToolDeclaration = {
+  name: string;
+  description: string;
+  parameters?: ChatToolSchema;
+};
+
+export type ChatFunctionCall = {
+  id?: string;
+  name: string;
+  args: Record<string, unknown>;
+};
+
+export type ChatMessagePart = {
+  text?: string;
+  thought?: boolean;
+  thoughtSignature?: string;
+  functionCall?: {
+    id?: string;
+    name?: string;
+    args?: Record<string, unknown>;
+  };
+  functionResponse?: {
+    id?: string;
+    name: string;
+    response: Record<string, unknown>;
+  };
+  [key: string]: unknown;
+};
+
+export type ChatProviderMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+  /** Raw content parts preserved verbatim across tool-calling rounds. */
+  parts?: ChatMessagePart[];
+};
+
+export type ChatToolCallingMode = "AUTO" | "ANY" | "NONE";
+
 export type ChatGenerateInput = {
-  messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+  messages: ChatProviderMessage[];
   maxOutputTokens: number;
   temperature: number;
   /**
@@ -14,10 +61,17 @@ export type ChatGenerateInput = {
    * answer at all. Chat therefore caps it: -1 dynamic, 0 off, positive = cap.
    */
   thinkingBudget?: number;
+  tools?: ChatToolDeclaration[];
+  toolMode?: ChatToolCallingMode;
+  /** Optional shared per-turn wall-clock cap (ms) across multi-round loops. */
+  remainingBudgetMs?: number;
 };
 
 export type ChatGenerateResult = {
   content: string;
+  functionCalls?: ChatFunctionCall[];
+  /** Raw parts returned by the candidate, including thought signatures. */
+  rawParts?: ChatMessagePart[];
   inputTokens?: number;
   outputTokens?: number;
   latencyMs: number;

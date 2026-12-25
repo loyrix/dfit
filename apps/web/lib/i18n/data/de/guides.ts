@@ -564,8 +564,7 @@ export const deGuides: Guide[] = [
       },
       {
         question: "Kann ich auch Snacks und Zwischenmahlzeiten fotografieren?",
-        answer:
-          "Ja, die KI erkennt Snacks, Gebäcke und Fingerfood genauso wie Hauptmahlzeiten.",
+        answer: "Ja, die KI erkennt Snacks, Gebäcke und Fingerfood genauso wie Hauptmahlzeiten.",
       },
     ],
   },

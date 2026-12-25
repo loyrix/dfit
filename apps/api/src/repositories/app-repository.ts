@@ -326,6 +326,69 @@ export type DailyMealAggregate = {
   totals: MacroTotals;
 };
 
+export type UserNutritionMemory = {
+  dietaryPreferences: string[];
+  allergies: string[];
+  dislikedFoods: string[];
+  coachingNotes: string[];
+  updatedAt?: string;
+};
+
+export type UpsertUserNutritionMemoryInput = Partial<Omit<UserNutritionMemory, "updatedAt">>;
+
+export type NutritionTrendsInput = {
+  fromDate: string;
+  toDate: string;
+  dailyCalorieTarget?: number;
+};
+
+export type NutritionTrendsSummary = {
+  fromDate: string;
+  toDate: string;
+  activeDays: number;
+  totalMeals: number;
+  averagesPerTrackedDay: {
+    calories: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+    fiberG: number;
+  };
+  calorieTargetAdherencePct?: number;
+  weekdayVsWeekend: {
+    weekdayTrackedDays: number;
+    weekdayAvgCalories: number;
+    weekendTrackedDays: number;
+    weekendAvgCalories: number;
+  };
+  mealTypeBreakdown: Array<{
+    mealType: MealSummary["mealType"];
+    mealCount: number;
+    avgCalories: number;
+    calorieSharePct: number;
+  }>;
+};
+
+export type FrequentFoodsInput = {
+  days?: number;
+  limit?: number;
+  now?: Date;
+};
+
+export type FrequentFoodSummary = {
+  displayName: string;
+  count: number;
+  avgCalories: number;
+  avgProteinG: number;
+};
+
+export type SearchMealHistoryInput = {
+  query: string;
+  fromDate: string;
+  toDate: string;
+  limit?: number;
+};
+
 export type HealthFocus = "diabetes" | "blood_pressure" | "cholesterol" | "pcos";
 
 export type ProfileHealthTarget = {
@@ -417,6 +480,11 @@ export interface AppRepository {
   listMeals(input?: ListMealsInput): Promise<MealSummary[]>;
   summarizeMealsByDate(input?: ListMealsInput): Promise<DailyMealAggregate[]>;
   listMealDates(): Promise<string[]>;
+  getNutritionTrends(input: NutritionTrendsInput): Promise<NutritionTrendsSummary>;
+  getFrequentFoods(input?: FrequentFoodsInput): Promise<FrequentFoodSummary[]>;
+  searchMealHistory(input: SearchMealHistoryInput): Promise<MealSummary[]>;
+  getUserNutritionMemory(): Promise<UserNutritionMemory>;
+  upsertUserNutritionMemory(input: UpsertUserNutritionMemoryInput): Promise<UserNutritionMemory>;
   getMeal(mealId: string): Promise<MealSummary | undefined>;
   getMealDeletionPlan(mealId: string): Promise<MealDeletionPlan | undefined>;
   deleteMeal(mealId: string): Promise<boolean>;

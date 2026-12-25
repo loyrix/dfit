@@ -193,4 +193,102 @@ describe("GeminiChatAiProvider", () => {
     // Two backoff delays are configured, so three attempts total.
     expect(attempts).toBe(3);
   });
+
+  it("sends tools/toolConfig, parses functionCalls with rawParts, and ignores thought parts", async () => {
+    let capturedBody: Record<string, unknown> = {};
+    const provider = buildProvider(async (_url, init) => {
+      capturedBody = JSON.parse(init?.body as string);
+      return geminiResponse({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { thought: true, text: "Internal reasoning" },
+                {
+                  functionCall: { name: "get_today_meals", args: {} },
+                  thoughtSignature: "sig_abc_123",
+                },
+              ],
+            },
+            finishReason: "STOP",
+          },
+        ],
+      });
+    });
+
+    const result = await provider.generateChatResponse({
+      messages: [
+        { role: "user", content: "Check today" },
+        {
+          role: "assistant",
+          content: "",
+          parts: [{ functionCall: { name: "ping", args: {} }, thoughtSignature: "prev_sig" }],
+        },
+        {
+          role: "user",
+          content: "",
+          parts: [{ functionResponse: { name: "ping", response: { ok: true } } }],
+        },
+      ],
+      maxOutputTokens: 3_072,
+      temperature: 0.7,
+      tools: [
+        {
+          name: "get_today_meals",
+          description: "Get today's meals",
+          parameters: { type: "OBJECT", properties: {} },
+        },
+      ],
+      toolMode: "AUTO",
+    });
+
+    expect(capturedBody.tools).toEqual([
+      {
+        functionDeclarations: [
+          {
+            name: "get_today_meals",
+            description: "Get today's meals",
+            parameters: { type: "OBJECT", properties: {} },
+          },
+        ],
+      },
+    ]);
+    expect(capturedBody.toolConfig).toEqual({
+      functionCallingConfig: { mode: "AUTO" },
+    });
+    expect((capturedBody.contents as Array<{ parts: unknown[] }>)[1]?.parts).toEqual([
+      { functionCall: { name: "ping", args: {} }, thoughtSignature: "prev_sig" },
+    ]);
+    expect(result.content).toBe("");
+    expect(result.functionCalls).toEqual([{ name: "get_today_meals", args: {} }]);
+    expect(result.rawParts).toEqual([
+      { thought: true, text: "Internal reasoning" },
+      { functionCall: { name: "get_today_meals", args: {} }, thoughtSignature: "sig_abc_123" },
+    ]);
+  });
+
+  it("respects a smaller remainingBudgetMs when capping retry budget", async () => {
+    let attempts = 0;
+    const provider = new GeminiChatAiProvider({
+      apiKey: "test-key",
+      model: "gemini-test",
+      endpoint: "https://example.test/v1beta",
+      timeoutMs: 30_000,
+      sleepFn: async () => {},
+      fetchFn: async () => {
+        attempts += 1;
+        return new Response("upstream busy", { status: 503 });
+      },
+    });
+
+    await expect(
+      provider.generateChatResponse({
+        messages: [{ role: "user", content: "Hello" }],
+        maxOutputTokens: 1_024,
+        temperature: 0.7,
+        remainingBudgetMs: 100,
+      }),
+    ).rejects.toThrow();
+    expect(attempts).toBe(1);
+  });
 });

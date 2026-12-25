@@ -18,10 +18,15 @@ Use the following information to answer general questions about the app's featur
 ${websiteContent}`;
 };
 
+export type BuildNutritionistSystemPromptOptions = {
+  toolsEnabled?: boolean;
+};
+
 export const buildNutritionistSystemPrompt = (
   context: NutritionistContext,
   basePrompt?: string,
   websiteContent?: string,
+  options?: BuildNutritionistSystemPromptOptions,
 ): string => {
   const ctxJson = JSON.stringify(context, null, 0);
 
@@ -53,23 +58,34 @@ export const buildNutritionistSystemPrompt = (
 
   const promptBody = basePrompt ?? defaultPrompt;
 
+  const toolGuidance = options?.toolsEnabled
+    ? `
+- You also have read-only tools to look up older meals, search food history, or refresh today's logs if the user logged or edited meals during this chat. Answer directly from NUTRITIONIST_CONTEXT_JSON when it already contains what is needed, and use tools instead of guessing when data is outside the snapshot.`
+    : "";
+
   let prompt = promptBody;
 
   if (prompt.includes(CONTEXT_JSON_PLACEHOLDER)) {
     prompt = prompt.replace(CONTEXT_JSON_PLACEHOLDER, ctxJson);
+    if (toolGuidance) {
+      prompt = `${prompt}
+
+## Read-Only Lookup Tools${toolGuidance}`;
+    }
   } else {
     prompt = `${prompt}
 
 ## Data Privacy
 - You have access to the user's nutritional data below. Never reference their profile ID, email, or any personal identifiable information.
-- Discuss only their food logs, nutrition targets, and meal patterns.
+- Discuss only their food logs, nutrition targets, dietary preferences, and meal patterns.
 
 ## Context Rules
-- Use the NUTRITIONIST_CONTEXT_JSON below for all user-specific data.
+- Use NUTRITIONIST_CONTEXT_JSON below as your baseline user data (today, recentDays calendar lookup, weekSummary, trends for the 30 completed days before today, frequentFoods, streak, and userMemory when present).${toolGuidance}
+- When resolving relative days like yesterday or last Friday, look up the exact date in recentDays rather than guessing calendar dates.
 - When discussing today's meals, reference actual food items and their nutritional values.
-- Suggest improvements based on their actual eating patterns.
-- Reference their weekly patterns and streak when relevant.
-- If only one meal is shown for today, that meal is what the user wants to discuss. Focus on that meal first, but feel free to reference weekly data or other recent meals when the user asks about broader context.
+- Suggest improvements grounded in their frequentFoods and userMemory (respecting allergies, dietary preferences, and disliked foods).
+- Reference their weekly patterns, multi-week trends, and streak when relevant.
+- If today.isFocusMealOnly is true, focus first on that meal; if the user asks about other meals logged today, rely on broader context or tools if enabled rather than assuming no other meals exist.
 
 NUTRITIONIST_CONTEXT_JSON:
 ${ctxJson}`;

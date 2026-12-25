@@ -8,12 +8,7 @@ import { OfferRibbon } from "@/components/offer-ribbon";
 import { LaunchOfferModal } from "@/components/launch-offer-modal";
 import { Analytics } from "@/components/analytics";
 import { APP_CONFIG, isLaunchOfferActive } from "@/config/app";
-import {
-  LOCALES,
-  type Locale,
-  LOCALE_MAP,
-  PUBLISHED_LOCALES,
-} from "@/lib/i18n/config";
+import { LOCALES, type Locale, LOCALE_MAP, PUBLISHED_LOCALES } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 
 export const metadata: Metadata = {
@@ -50,11 +45,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   const htmlLang = LOCALE_MAP[locale]?.htmlLang ?? locale;
 
   return (
-    <html
-      lang={htmlLang}
-      suppressHydrationWarning
-      data-scroll-behavior="smooth"
-    >
+    <html lang={htmlLang} suppressHydrationWarning data-scroll-behavior="smooth">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -71,7 +62,9 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
       </head>
       <body
         className={`min-h-screen flex flex-col ${
-          isJa ? "font-['Noto_Sans_JP',sans-serif] [word-break:auto-phrase] [overflow-wrap:break-word]" : ""
+          isJa
+            ? "font-['Noto_Sans_JP',sans-serif] [word-break:auto-phrase] [overflow-wrap:break-word]"
+            : ""
         }`}
       >
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>

@@ -94,8 +94,16 @@ export const ptBrFoods: FoodPage[] = [
     portions: [
       { label: "1 xícara pequena (katori ralo)", grams: 120, note: "consistência mais líquida" },
       { label: "1 xícara média (padrão caseiro)", grams: 160, note: "porção individual comum" },
-      { label: "1 xícara grande de restaurante", grams: 220, note: "mais encorpado com tadka generoso" },
-      { label: "Dal Makhani enriquecido", grams: 180, note: "com manteiga e creme de leite adicionados" },
+      {
+        label: "1 xícara grande de restaurante",
+        grams: 220,
+        note: "mais encorpado com tadka generoso",
+      },
+      {
+        label: "Dal Makhani enriquecido",
+        grams: 180,
+        note: "com manteiga e creme de leite adicionados",
+      },
     ],
     observedRange:
       "Em refeições reais registradas, uma porção de dal variou entre 100 g e 250 g, com calorias de 90 a 280 kcal.",
@@ -161,10 +169,22 @@ export const ptBrFoods: FoodPage[] = [
     ],
     per100g: { calories: 130, protein: 2.7, carbs: 28.2, fat: 0.3, fiber: 0.4, sodium: 1 },
     portions: [
-      { label: "1 xícara pequena / katori raso", grams: 100, note: "cerca de 3 a 4 colheres de sopa cheias" },
+      {
+        label: "1 xícara pequena / katori raso",
+        grams: 100,
+        note: "cerca de 3 a 4 colheres de sopa cheias",
+      },
       { label: "1 xícara média (porção individual)", grams: 130, note: "porção padrão balanceada" },
-      { label: "1 prato raso (refeição principal)", grams: 200, note: "porção generosa de refeição" },
-      { label: "Prato farto / Biryani / Pulao", grams: 280, note: "com óleo e especiarias de restaurante" },
+      {
+        label: "1 prato raso (refeição principal)",
+        grams: 200,
+        note: "porção generosa de refeição",
+      },
+      {
+        label: "Prato farto / Biryani / Pulao",
+        grams: 280,
+        note: "com óleo e especiarias de restaurante",
+      },
     ],
     observedRange:
       "Em registros reais de usuários, as porções de arroz variaram de 80 g a 320 g por refeição.",
@@ -226,10 +246,22 @@ export const ptBrFoods: FoodPage[] = [
     ],
     per100g: { calories: 290, protein: 18.3, carbs: 3.6, fat: 22.5, fiber: 0, sodium: 18 },
     portions: [
-      { label: "1 cubo individual pequeno", grams: 20, note: "corte comum em pratos mistos de legumes" },
-      { label: "Porção de 4 cubos médios", grams: 80, note: "quantidade típica em ensopados individuais" },
+      {
+        label: "1 cubo individual pequeno",
+        grams: 20,
+        note: "corte comum em pratos mistos de legumes",
+      },
+      {
+        label: "Porção de 4 cubos médios",
+        grams: 80,
+        note: "quantidade típica em ensopados individuais",
+      },
       { label: "Porção padrão de 100g", grams: 100, note: "medida de referência para receitas" },
-      { label: "Prato com curry encorpado", grams: 200, note: "inclui cubos e molho com creme ou castanhas" },
+      {
+        label: "Prato com curry encorpado",
+        grams: 200,
+        note: "inclui cubos e molho com creme ou castanhas",
+      },
     ],
     observedRange:
       "Em registros de refeições, porções de paneer variaram de 40 g a 160 g de queijo por prato.",
@@ -292,12 +324,23 @@ export const ptBrFoods: FoodPage[] = [
     per100g: { calories: 145, protein: 4.8, carbs: 30.2, fat: 0.5, fiber: 1.5, sodium: 120 },
     portions: [
       { label: "1 idli pequeno (mini)", grams: 25, note: "tamanho pequeno de degustação" },
-      { label: "1 idli médio (tamanho caseiro comum)", grams: 40, note: "o formato clássico de forminha" },
-      { label: "2 idlis médios (café da manhã padrão)", grams: 80, note: "a porção matinal mais habitual" },
-      { label: "2 idlis com sambar e chutney", grams: 200, note: "refeição completa servida com caldos" },
+      {
+        label: "1 idli médio (tamanho caseiro comum)",
+        grams: 40,
+        note: "o formato clássico de forminha",
+      },
+      {
+        label: "2 idlis médios (café da manhã padrão)",
+        grams: 80,
+        note: "a porção matinal mais habitual",
+      },
+      {
+        label: "2 idlis com sambar e chutney",
+        grams: 200,
+        note: "refeição completa servida com caldos",
+      },
     ],
-    observedRange:
-      "Nos registros do app, um café da manhã típico varia de 2 a 4 idlis por pessoa.",
+    observedRange: "Nos registros do app, um café da manhã típico varia de 2 a 4 idlis por pessoa.",
     portionHonesty: [
       "O idli isolado é extremamente magro e saudável. O ponto de atenção costuma ser o chutney de coco tradicional, que tem alto teor de gordura.",
       "Acompanhar com sambar (caldo de lentilhas e legumes) é a melhor escolha para somar fibras e proteínas sem elevar calorias.",
@@ -356,10 +399,26 @@ export const ptBrFoods: FoodPage[] = [
     ],
     per100g: { calories: 360, protein: 7.8, carbs: 52.4, fat: 13.8, fiber: 5.6, sodium: 340 },
     portions: [
-      { label: "1 paratha simples caseira média", grams: 80, note: "massa laminada com toque de ghee" },
-      { label: "1 Aloo Paratha (recheio de batata)", grams: 120, note: "recheada com batata temperada" },
-      { label: "1 Paneer Paratha (recheio de queijo)", grams: 130, note: "recheada com queijo paneer temperado" },
-      { label: "Paratha de restaurante com manteiga", grams: 150, note: "camadas fartas de gordura e manteiga derretida" },
+      {
+        label: "1 paratha simples caseira média",
+        grams: 80,
+        note: "massa laminada com toque de ghee",
+      },
+      {
+        label: "1 Aloo Paratha (recheio de batata)",
+        grams: 120,
+        note: "recheada com batata temperada",
+      },
+      {
+        label: "1 Paneer Paratha (recheio de queijo)",
+        grams: 130,
+        note: "recheada com queijo paneer temperado",
+      },
+      {
+        label: "Paratha de restaurante com manteiga",
+        grams: 150,
+        note: "camadas fartas de gordura e manteiga derretida",
+      },
     ],
     observedRange:
       "Em pratos reais, uma paratha pode variar de 70 g (caseira simples) a mais de 180 g em restaurantes típicos.",

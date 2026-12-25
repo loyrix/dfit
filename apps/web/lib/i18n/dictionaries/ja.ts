@@ -92,12 +92,9 @@ export const jaDictionary: Dictionary = {
       pillNoBarcode: "バーコード不要",
       pillCuisines: "和食・洋食・多国籍料理に対応",
       pillThemes: "ライト／ダークテーマ対応",
-      altFrenchToast:
-        "LogMyPlateの食事詳細画面：フレンチトーストのカロリーとマクロ栄養素を表示",
-      altThaliReview:
-        "LogMyPlateの推計値確認画面：料理のカロリーとマクロ栄養素を表示",
-      altDashboard:
-        "LogMyPlateのライトテーマダッシュボード：マクロバランスと週のリズムを表示",
+      altFrenchToast: "LogMyPlateの食事詳細画面：フレンチトーストのカロリーとマクロ栄養素を表示",
+      altThaliReview: "LogMyPlateの推計値確認画面：料理のカロリーとマクロ栄養素を表示",
+      altDashboard: "LogMyPlateのライトテーマダッシュボード：マクロバランスと週のリズムを表示",
     },
     howItWorks: {
       badge: "機能と使い方",
@@ -137,8 +134,7 @@ export const jaDictionary: Dictionary = {
       paragraph2:
         "最終的な記録は常にあなたが管理します。スキャンし、確認し、必要に応じて数値を手動で修正してから、納得のいく形で保存できます。",
       macroMixBadge: "PFCバランス",
-      altMealDetail:
-        "LogMyPlateの食事詳細画面：マクロ栄養素バランスと各料理の寄与度",
+      altMealDetail: "LogMyPlateの食事詳細画面：マクロ栄養素バランスと各料理の寄与度",
     },
     aiNutritionist: {
       badge: "✦ Premium機能",
@@ -149,8 +145,7 @@ export const jaDictionary: Dictionary = {
       bullet2: "いつでも確認できる週間栄養バランスチェック",
       bullet3: "一般的なアドバイスではなく、あなたの実データに基づいた助言",
       altChat: "LogMyPlateのAI栄養アドバイザーとのチャット画面：夕食のアドバイス",
-      altWeeklySummary:
-        "LogMyPlateの週間サマリー画面：PFCバランスとAIへの質問機能",
+      altWeeklySummary: "LogMyPlateの週間サマリー画面：PFCバランスとAIへの質問機能",
     },
     themes: {
       badge: "アプリアイコン＆テーマ",
@@ -173,8 +168,7 @@ export const jaDictionary: Dictionary = {
       ],
     },
     premium: {
-      srTitle:
-        "リリース記念：Premiumが30日間無料 — 高度なAI栄養トラッキングへのアクセス",
+      srTitle: "リリース記念：Premiumが30日間無料 — 高度なAI栄養トラッキングへのアクセス",
       bannerAltLandscape:
         "LogMyPlate 30日間無料リリース特典：毎日5回のAIスキャン、広告視聴での追加スキャン、Premium機能",
       bannerAltPortrait:
@@ -242,8 +236,7 @@ export const jaDictionary: Dictionary = {
     subtitle:
       "LogMyPlateの使い方、写真スキャンのコツ、アカウント管理に関するよくある質問にお答えします。",
     contactBoxHeading: "解決しない場合のお問い合わせ",
-    contactBoxText:
-      "サポートチームまで直接ご連絡ください。通常24時間以内にご返答いたします。",
+    contactBoxText: "サポートチームまで直接ご連絡ください。通常24時間以内にご返答いたします。",
     contactButton: `メールで問い合わせる (${APP_CONFIG.supportEmail})`,
     faqs: [
       {
@@ -400,7 +393,8 @@ export const jaDictionary: Dictionary = {
       "アカウントに紐づくアクティブなサインインセッション情報",
       "保存された食事記録に添付されていた写真",
     ],
-    inAppNote: "削除は即時に実行され、取り消すことはできません。稼働中の全システムからデータが完全に消去されます。",
+    inAppNote:
+      "削除は即時に実行され、取り消すことはできません。稼働中の全システムからデータが完全に消去されます。",
     openAppButton: "アプリ内で削除画面を開く",
     webHeading: "アプリが手元にない場合",
     webText:

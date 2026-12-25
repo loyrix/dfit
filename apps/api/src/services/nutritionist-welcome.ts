@@ -9,12 +9,14 @@ import type { NutritionistContext } from "./nutritionist-context.js";
  * form. It accounted for 37% of all chat AI calls, and 44% of those sessions
  * never received a reply, so most of that spend bought a greeting nobody read.
  *
- * Everything the generated version said is derivable here, and this follows the
- * same pattern already used for suggested prompts. Plain text only, matching the
- * formatting rules the system prompt puts on the model.
+ * Note: `ai_chat_settings.welcome_message_prompt` is retained only for legacy
+ * admin-form compatibility and must stay unused here. Plain text only.
  */
 export const buildNutritionistWelcome = (context: NutritionistContext): string => {
   const lines: string[] = [greetingLine(context), statusLine(context)];
+
+  const trend = trendLine(context);
+  if (trend) lines.push(trend);
 
   const streak = streakLine(context);
   if (streak) lines.push(streak);
@@ -57,6 +59,24 @@ const statusLine = (context: NutritionistContext): string => {
   }
 
   return "You have not logged any meals yet, so I cannot comment on your intake. Log a meal and I can be much more specific.";
+};
+
+/** Below this, quoting the percentage reads as a scolding rather than a summary. */
+const MIN_ADHERENCE_PCT_TO_SHOW = 50;
+
+const trendLine = (context: NutritionistContext): string | undefined => {
+  const trends = context.trends;
+  if (!trends || trends.activeDays < 3) return undefined;
+
+  const avgProtein = Math.round(trends.averagesPerTrackedDay.proteinG);
+  const adherence = trends.calorieTargetAdherencePct;
+  if (typeof adherence !== "number") return undefined;
+
+  const period = `Across the ${trends.activeDays} days you tracked in the 30 days before today`;
+  if (adherence < MIN_ADHERENCE_PCT_TO_SHOW) {
+    return `${period}, you averaged ${avgProtein}g of protein per day.`;
+  }
+  return `${period}, you stayed close to your calorie target ${adherence}% of the time and averaged ${avgProtein}g of protein per day.`;
 };
 
 const streakLine = (context: NutritionistContext): string | undefined => {

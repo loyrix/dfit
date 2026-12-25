@@ -267,4 +267,96 @@ describe("Backward Compatibility Verification", () => {
 
     await app.close();
   });
+
+  it("preserves nutritionist chat endpoints and resumes pre-upgrade session snapshots", async () => {
+    const store = new InMemoryStore();
+    await store.upsertSubscriptionEntitlement({
+      appUserId: "profile_demo",
+      entitlementId: "premium",
+      status: "active",
+      store: "app_store",
+      currentPeriodStart: new Date(Date.now() - 86_400_000).toISOString(),
+      currentPeriodEnd: new Date(Date.now() + 86_400_000).toISOString(),
+      willRenew: true,
+    });
+
+    const app = await testApp({ repository: store });
+
+    // 1. Legacy mobile request shape (empty payload or optional focusMealId only)
+    const sessionRes = await app.inject({
+      method: "POST",
+      url: "/v1/chat/nutritionist/session",
+      headers: { "x-logmyplate-timezone": "Asia/Kolkata" },
+      payload: {},
+    });
+    expect(sessionRes.statusCode).toBe(200);
+    const sessionData = sessionRes.json();
+    expect(sessionData.sessionId).toBeDefined();
+    expect(sessionData.welcomeMessage.role).toBe("assistant");
+    expect(Array.isArray(sessionData.suggestedPrompts)).toBe(true);
+    expect(sessionData.usage).toMatchObject({
+      sessionsUsedToday: 1,
+      maxSessionsPerDay: 10,
+      maxTurns: 15,
+    });
+
+    // 2. Legacy message request/response shape
+    const msgRes = await app.inject({
+      method: "POST",
+      url: "/v1/chat/nutritionist/message",
+      headers: { "x-logmyplate-timezone": "Asia/Kolkata" },
+      payload: { sessionId: sessionData.sessionId, message: "How am I doing?" },
+    });
+    expect(msgRes.statusCode).toBe(200);
+    const msgData = msgRes.json();
+    expect(msgData.sessionId).toBe(sessionData.sessionId);
+    expect(msgData.reply.role).toBe("assistant");
+    expect(typeof msgData.reply.content).toBe("string");
+    expect(Array.isArray(msgData.suggestedFollowUps)).toBe(true);
+    expect(msgData.usage.turnNumber).toBe(1);
+
+    // 3. Legacy list sessions + read-only history endpoints
+    const listRes = await app.inject({ method: "GET", url: "/v1/chat/nutritionist/sessions" });
+    expect(listRes.statusCode).toBe(200);
+    expect(listRes.json().sessions).toHaveLength(1);
+
+    const historyRes = await app.inject({
+      method: "GET",
+      url: `/v1/chat/nutritionist/sessions/${sessionData.sessionId}/messages`,
+    });
+    expect(historyRes.statusCode).toBe(200);
+    expect(historyRes.json().messages).toHaveLength(3);
+
+    // 4. Pre-upgrade DB session snapshot (without recentDays, trends, frequentFoods, userMemory) resumes cleanly
+    const profile = await store.getProfile();
+    const legacyDbSession = await store.createChatSession({
+      profileId: profile.id,
+      maxTurns: 15,
+      contextSnapshot: {
+        profile: { goal: "maintain" },
+        today: {
+          date: "2026-06-14",
+          mealsLogged: 0,
+          totals: { calories: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+          meals: [],
+        },
+        weekSummary: {
+          activeDays: 0,
+          mealCount: 0,
+          trackedDayAverage: { calories: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+          dailyBreakdown: [],
+        },
+        streak: { currentDays: 0, longestDays: 0 },
+      },
+    });
+    const resumedRes = await app.inject({
+      method: "POST",
+      url: "/v1/chat/nutritionist/message",
+      headers: { "x-logmyplate-timezone": "Asia/Kolkata" },
+      payload: { sessionId: legacyDbSession.id, message: "Any tips?" },
+    });
+    expect(resumedRes.statusCode).toBe(200);
+
+    await app.close();
+  });
 });

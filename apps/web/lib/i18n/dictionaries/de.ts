@@ -66,8 +66,7 @@ export const deDictionary: Dictionary = {
   launchOfferModal: {
     badge: "Exklusives Einführungsangebot",
     title: "Teste LogMyPlate Premium kostenlos",
-    subtitle:
-      "Neue Nutzer erhalten 30 Tage lang unbegrenzten Zugriff auf alle Premium-Funktionen.",
+    subtitle: "Neue Nutzer erhalten 30 Tage lang unbegrenzten Zugriff auf alle Premium-Funktionen.",
     feature1: "Unbegrenzte KI-Mahlzeiten-Scans per Foto",
     feature2: "Vollständige Aufschlüsselung von Makro- und Mikronährstoffen",
     feature3: "Unbegrenzte Chat-Beratung mit dem KI-Ernährungsberater",
@@ -138,7 +137,8 @@ export const deDictionary: Dictionary = {
         "Sprich direkt mit deinem KI-Assistenten über deine Mahlzeiten des Tages oder der vergangenen Woche:",
       bullet1: "Finde heraus, ob du dein tägliches Proteinziel ausgewogen erreicht hast.",
       bullet2: "Erkenne Muster, die abends zu Heißhungerattacken oder übermäßigem Snacken führen.",
-      bullet3: "Erhalte praktische Vorschläge für gesündere Alternativen basierend auf dem, was du gerne isst.",
+      bullet3:
+        "Erhalte praktische Vorschläge für gesündere Alternativen basierend auf dem, was du gerne isst.",
       altChat: "Chatverlauf mit dem KI-Ernährungsberater",
       altWeeklySummary: "Wöchentliche Zusammenfassung des Ernährungsverhaltens",
     },

@@ -8,7 +8,13 @@ import {
   deleteChatSessionsRequestSchema,
 } from "@logmyplate/contracts";
 import type { AppRepository } from "../repositories/app-repository.js";
-import { ChatAiProviderError, type ChatAiProvider } from "../services/chat-ai-provider.js";
+import {
+  ChatAiProviderError,
+  type ChatAiProvider,
+  type ChatGenerateResult,
+  type ChatMessagePart,
+  type ChatProviderMessage,
+} from "../services/chat-ai-provider.js";
 import { MockChatAiProvider } from "../services/mock-chat-ai-provider.js";
 import type { ApiConfig } from "../config.js";
 import {
@@ -25,7 +31,10 @@ import {
   generateFollowUpSuggestions,
 } from "../services/nutritionist-suggested-prompts.js";
 import { buildNutritionistWelcome } from "../services/nutritionist-welcome.js";
-import type { ChatGenerateResult } from "../services/chat-ai-provider.js";
+import {
+  NUTRITIONIST_READ_TOOLS,
+  executeNutritionistTool,
+} from "../services/nutritionist-tools.js";
 import {
   detectChatAbuse,
   ensureNonEmptyChatContent,
@@ -33,6 +42,10 @@ import {
   EMPTY_CHAT_WELCOME_FALLBACK,
 } from "../services/nutritionist-moderation.js";
 import { createRouteTimer } from "./route-timing.js";
+
+// Each round is another paid model call carrying the full prompt.
+const MAX_TOOL_ROUNDS = 2;
+const TURN_TIMEOUT_BUDGET_MS = 30_000;
 
 // Builds a short, human-readable heading for a chat session from the first
 // user message (e.g. "Is paneer good after a workout?"). Falls back handled by
@@ -114,7 +127,9 @@ export const registerChatRoutes = async (
 
     const effectiveMaxTurns = chatSettings.maxTurnsPerSession;
 
-    const systemPrompt = buildNutritionistSystemPrompt(context, basePrompt, websiteContent);
+    const systemPrompt = buildNutritionistSystemPrompt(context, basePrompt, websiteContent, {
+      toolsEnabled: true,
+    });
     const suggestedPrompts = generateSuggestedPrompts(context);
 
     // Built from the context rather than generated. The model call this
@@ -236,7 +251,9 @@ export const registerChatRoutes = async (
       messages: [
         {
           role: "system",
-          content: buildNutritionistSystemPrompt(context, basePrompt, websiteContent),
+          content: buildNutritionistSystemPrompt(context, basePrompt, websiteContent, {
+            toolsEnabled: true,
+          }),
         },
         ...stored.messages.filter((message) => message.role !== "system"),
       ],
@@ -350,6 +367,12 @@ export const registerChatRoutes = async (
     let finalAiContent: string;
     let shouldEndSession = false;
     let aiResult: ChatGenerateResult | null = null;
+    let totalInputTokens: number | undefined;
+    let totalOutputTokens: number | undefined;
+    let totalLatencyMs = 0;
+    let toolRounds = 0;
+    let toolCallCount = 0;
+    const toolNames: string[] = [];
 
     if (isAbusive) {
       finalAiContent = CHAT_ABUSE_CLOSING_MESSAGE;
@@ -364,14 +387,90 @@ export const registerChatRoutes = async (
       );
     } else {
       try {
-        aiResult = await timer.measure("aiResponse", () =>
-          chatAiProvider.generateChatResponse({
-            messages: activeSession.messages,
-            maxOutputTokens: chatConfig.maxOutputTokens,
-            temperature: chatConfig.temperature,
-            thinkingBudget: chatConfig.thinkingBudget,
-          }),
-        );
+        const turnMessages: ChatProviderMessage[] = [...activeSession.messages];
+        const turnDeadline = Date.now() + TURN_TIMEOUT_BUDGET_MS;
+
+        for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
+          const isFinalRound = round === MAX_TOOL_ROUNDS;
+          const remainingBudgetMs = turnDeadline - Date.now();
+          if (remainingBudgetMs <= 0) {
+            throw new ChatAiProviderError(
+              "chat_ai_provider_timeout",
+              "The nutritionist took too long to reply.",
+              504,
+              true,
+            );
+          }
+
+          const roundResult = await timer.measure(
+            round === 0 ? "aiResponse" : `aiResponseRound${round}`,
+            () =>
+              chatAiProvider.generateChatResponse({
+                messages: turnMessages,
+                maxOutputTokens: chatConfig.maxOutputTokens,
+                temperature: chatConfig.temperature,
+                thinkingBudget: chatConfig.thinkingBudget,
+                tools: NUTRITIONIST_READ_TOOLS,
+                toolMode: isFinalRound ? "NONE" : "AUTO",
+                remainingBudgetMs,
+              }),
+          );
+
+          if (roundResult.inputTokens !== undefined) {
+            totalInputTokens = (totalInputTokens ?? 0) + roundResult.inputTokens;
+          }
+          if (roundResult.outputTokens !== undefined) {
+            totalOutputTokens = (totalOutputTokens ?? 0) + roundResult.outputTokens;
+          }
+          totalLatencyMs += roundResult.latencyMs;
+          aiResult = roundResult;
+
+          const calls = roundResult.functionCalls ?? [];
+          if (calls.length === 0 || isFinalRound) {
+            break;
+          }
+
+          toolRounds += 1;
+          toolCallCount += calls.length;
+          for (const call of calls) toolNames.push(call.name);
+
+          // Preserve raw model parts (including any Gemini 2.5 thoughtSignature)
+          // while keeping tool messages ephemeral for this single turn only.
+          const assistantParts: ChatMessagePart[] =
+            roundResult.rawParts && roundResult.rawParts.length > 0
+              ? roundResult.rawParts
+              : calls.map((call) => ({
+                  functionCall: {
+                    ...(call.id ? { id: call.id } : {}),
+                    name: call.name,
+                    args: call.args,
+                  },
+                }));
+          turnMessages.push({ role: "assistant", content: "", parts: assistantParts });
+
+          const toolOutputs = await timer.measure(`toolsRound${round + 1}`, () =>
+            Promise.all(
+              calls.map((call) =>
+                executeNutritionistTool({
+                  name: call.name,
+                  args: call.args,
+                  repository,
+                  timezone: profile.timezone,
+                  dailyCalorieTarget: activeSession.context.profile.dailyCalorieTarget,
+                }),
+              ),
+            ),
+          );
+
+          const toolResponseParts: ChatMessagePart[] = calls.map((call, idx) => ({
+            functionResponse: {
+              ...(call.id ? { id: call.id } : {}),
+              name: call.name,
+              response: toolOutputs[idx] ?? { error: "Missing tool output" },
+            },
+          }));
+          turnMessages.push({ role: "user", content: "", parts: toolResponseParts });
+        }
       } catch (error) {
         rollbackTurn();
 
@@ -395,7 +494,7 @@ export const registerChatRoutes = async (
         });
       }
 
-      finalAiContent = aiResult.content;
+      finalAiContent = aiResult?.content ?? "";
       if (finalAiContent.includes("[END_SESSION]")) {
         shouldEndSession = true;
         finalAiContent = finalAiContent.replace(/\[END_SESSION\]/g, "").trim();
@@ -410,9 +509,9 @@ export const registerChatRoutes = async (
             route: "POST /v1/chat/nutritionist/message",
             sessionId: activeSession.dbSessionId,
             turnNumber,
-            finishReason: aiResult.finishReason,
-            inputTokens: aiResult.inputTokens,
-            outputTokens: aiResult.outputTokens,
+            finishReason: aiResult?.finishReason,
+            inputTokens: totalInputTokens,
+            outputTokens: totalOutputTokens,
             maxOutputTokens: chatConfig.maxOutputTokens,
             thinkingBudget: chatConfig.thinkingBudget,
           },
@@ -447,9 +546,9 @@ export const registerChatRoutes = async (
         role: "assistant",
         content: finalAiContent,
         turnNumber: turnNumber,
-        inputTokens: aiResult?.inputTokens,
-        outputTokens: aiResult?.outputTokens,
-        latencyMs: aiResult?.latencyMs,
+        inputTokens: totalInputTokens,
+        outputTokens: totalOutputTokens,
+        latencyMs: aiResult ? totalLatencyMs : undefined,
       }),
     );
 
@@ -471,9 +570,12 @@ export const registerChatRoutes = async (
         sessionId: activeSession.dbSessionId,
         turnNumber,
         maxTurns: activeSession.maxTurns,
-        latencyMs: aiResult?.latencyMs,
-        inputTokens: aiResult?.inputTokens,
-        outputTokens: aiResult?.outputTokens,
+        latencyMs: aiResult ? totalLatencyMs : undefined,
+        inputTokens: totalInputTokens,
+        outputTokens: totalOutputTokens,
+        toolRounds,
+        toolCallCount,
+        ...(toolNames.length > 0 ? { toolNames } : {}),
         finishReason: aiResult?.finishReason,
         endedForAbuse: isAbusive,
       },

@@ -1182,6 +1182,21 @@ pnpm mobile:analyze
 
 ---
 
+## Baseline Context, Lookup Tools and Memory
+
+- **Deploy order:** apply `add_user_nutrition_memory` before deploying the API. Starting a chat and
+  linking an anonymous profile to an account both read `user_nutrition_memory` and fail without it.
+  To roll back, revert the API first and drop the table second.
+- **Trends exclude today.** Averages and target adherence cover completed days only. Today's intake is
+  reported separately.
+- **Tool arguments are model output.** Validate them in `nutritionist-tools.ts` and
+  `nutritionist-dates.ts`, and return an `error` the model can correct instead of throwing.
+- **Tools without arguments omit `parameters`.** Gemini can reject an object schema with empty
+  `properties`, and the declarations go out with every message.
+- **Limited lists carry `hasMore`,** so `count` is never presented as a complete total when it is not.
+- **One message makes at most three model calls** (`MAX_TOOL_ROUNDS` in `routes/chat.ts`).
+- **Nothing writes nutrition memory yet.** Account linking merges it and account deletion removes it.
+
 ## Critical Design Constraints
 
 > [!WARNING]

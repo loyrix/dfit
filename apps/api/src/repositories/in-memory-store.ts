@@ -45,11 +45,28 @@ import type {
   UpsertScanAnalysisCacheInput,
   UpsertProfileHealthTargetInput,
   AiChatSettings,
+  UserNutritionMemory,
+  UpsertUserNutritionMemoryInput,
+  NutritionTrendsInput,
+  NutritionTrendsSummary,
+  FrequentFoodsInput,
+  FrequentFoodSummary,
+  SearchMealHistoryInput,
 } from "./app-repository.js";
 import { currentRequestIdentity } from "../request-context.js";
 import { AccountAuthError as AuthError } from "./app-repository.js";
 import { buildConfirmedScanLearnedFoodCandidates } from "../services/food-learning.js";
 import { config } from "../config.js";
+import {
+  addIsoDays,
+  localDateForTimezone as formatDateInTimezone,
+} from "../services/nutritionist-dates.js";
+import {
+  buildNutritionTrendsFromBuckets,
+  mergeNutritionMemory,
+  sanitizeMemoryList,
+  type DailyMealTypeBucket,
+} from "../services/nutritionist-analytics.js";
 
 type ProfileLifecycleEventType = "deactivated" | "deleted";
 
@@ -162,6 +179,7 @@ export class InMemoryStore implements AppRepository {
   >();
   private readonly sessions = new Map<string, string>();
   private readonly healthTargets = new Map<string, ProfileHealthTarget>();
+  private readonly nutritionMemory = new Map<string, UserNutritionMemory>();
   private readonly meals = new Map<string, MealSummary>();
   private readonly scanCorrections = new Map<string, ScanCorrectionRecord[]>();
   private readonly foods: FoodRecord[] = seedFoods.map((food) => ({
@@ -579,6 +597,7 @@ export class InMemoryStore implements AppRepository {
     for (const scan of this.scans.values()) {
       if (scan.profileId === profile.id) this.unlinkScanFromProfile(scan);
     }
+    this.nutritionMemory.delete(profile.id);
     for (const [installId, profileId] of this.installProfiles) {
       if (profileId === profile.id) this.resetInstallToAnonymous(installId);
     }
@@ -945,7 +964,7 @@ export class InMemoryStore implements AppRepository {
     return [...this.meals.values()]
       .filter((meal) => {
         if (this.mealProfiles.get(meal.mealId) !== profile.id) return false;
-        const localDate = meal.loggedAt.slice(0, 10);
+        const localDate = formatDateInTimezone(new Date(meal.loggedAt), profile.timezone);
         if (input.fromDate && localDate < input.fromDate) return false;
         if (input.toDate && localDate > input.toDate) return false;
         return true;
@@ -955,10 +974,11 @@ export class InMemoryStore implements AppRepository {
   }
 
   async summarizeMealsByDate(input: ListMealsInput = {}) {
+    const profile = await this.getProfile();
     const meals = await this.listMeals(input);
     const mealsByDate = new Map<string, MealSummary[]>();
     for (const meal of meals) {
-      const date = meal.loggedAt.slice(0, 10);
+      const date = formatDateInTimezone(new Date(meal.loggedAt), profile.timezone);
       mealsByDate.set(date, [...(mealsByDate.get(date) ?? []), meal]);
     }
 
@@ -977,9 +997,160 @@ export class InMemoryStore implements AppRepository {
       ...new Set(
         [...this.meals.values()]
           .filter((meal) => this.mealProfiles.get(meal.mealId) === profile.id)
-          .map((meal) => meal.loggedAt.slice(0, 10)),
+          .map((meal) => formatDateInTimezone(new Date(meal.loggedAt), profile.timezone)),
       ),
     ].sort((a, b) => b.localeCompare(a));
+  }
+
+  async getNutritionTrends(input: NutritionTrendsInput): Promise<NutritionTrendsSummary> {
+    const profile = await this.getProfile();
+    const meals = await this.listMeals({
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      limit: 10_000,
+    });
+
+    const buckets = new Map<string, DailyMealTypeBucket>();
+    for (const meal of meals) {
+      const localDate = formatDateInTimezone(new Date(meal.loggedAt), profile.timezone);
+      const key = `${localDate}:${meal.mealType}`;
+      const existing = buckets.get(key) ?? {
+        localDate,
+        mealType: meal.mealType,
+        mealCount: 0,
+        calories: 0,
+        proteinG: 0,
+        carbsG: 0,
+        fatG: 0,
+        fiberG: 0,
+      };
+      existing.mealCount += 1;
+      existing.calories += meal.totals.calories ?? 0;
+      existing.proteinG += meal.totals.proteinG ?? 0;
+      existing.carbsG += meal.totals.carbsG ?? 0;
+      existing.fatG += meal.totals.fatG ?? 0;
+      existing.fiberG += meal.totals.fiberG ?? 0;
+      buckets.set(key, existing);
+    }
+
+    return buildNutritionTrendsFromBuckets({
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      dailyCalorieTarget: input.dailyCalorieTarget,
+      buckets: [...buckets.values()],
+    });
+  }
+
+  async getFrequentFoods(input: FrequentFoodsInput = {}): Promise<FrequentFoodSummary[]> {
+    const profile = await this.getProfile();
+    const days = Math.max(1, Math.min(90, input.days ?? 30));
+    const limit = Math.max(1, Math.min(25, input.limit ?? 12));
+    const today = formatDateInTimezone(input.now ?? new Date(), profile.timezone);
+    const fromDate = addIsoDays(today, -(days - 1));
+    const meals = await this.listMeals({ fromDate, toDate: today, limit: 10_000 });
+
+    const counts = new Map<
+      string,
+      { displayName: string; count: number; calories: number; proteinG: number }
+    >();
+    for (const meal of meals) {
+      for (const item of meal.items ?? []) {
+        const trimmed = item.displayName.trim();
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        const existing = counts.get(key) ?? {
+          displayName: trimmed,
+          count: 0,
+          calories: 0,
+          proteinG: 0,
+        };
+        existing.count += 1;
+        existing.calories += item.nutrition.calories ?? 0;
+        existing.proteinG += item.nutrition.proteinG ?? 0;
+        counts.set(key, existing);
+      }
+    }
+
+    return [...counts.values()]
+      .sort((a, b) => b.count - a.count || b.calories - a.calories)
+      .slice(0, limit)
+      .map((entry) => ({
+        displayName: entry.displayName,
+        count: entry.count,
+        avgCalories: Math.round(entry.calories / entry.count),
+        avgProteinG: Number((entry.proteinG / entry.count).toFixed(1)),
+      }));
+  }
+
+  async searchMealHistory(input: SearchMealHistoryInput): Promise<MealSummary[]> {
+    const query = input.query.trim().toLowerCase();
+    if (!query) return [];
+    const limit = Math.max(1, Math.min(50, input.limit ?? 20));
+    const meals = await this.listMeals({
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      limit: 10_000,
+    });
+
+    return meals
+      .filter(
+        (meal) =>
+          meal.title.toLowerCase().includes(query) ||
+          (meal.items ?? []).some((item) => item.displayName.toLowerCase().includes(query)),
+      )
+      .slice(0, limit);
+  }
+
+  async getUserNutritionMemory(): Promise<UserNutritionMemory> {
+    const profile = await this.getProfile();
+    const existing = this.nutritionMemory.get(profile.id);
+    if (!existing) {
+      return {
+        dietaryPreferences: [],
+        allergies: [],
+        dislikedFoods: [],
+        coachingNotes: [],
+      };
+    }
+    return {
+      dietaryPreferences: [...existing.dietaryPreferences],
+      allergies: [...existing.allergies],
+      dislikedFoods: [...existing.dislikedFoods],
+      coachingNotes: [...existing.coachingNotes],
+      updatedAt: existing.updatedAt,
+    };
+  }
+
+  async upsertUserNutritionMemory(
+    input: UpsertUserNutritionMemoryInput,
+  ): Promise<UserNutritionMemory> {
+    const profile = await this.getProfile();
+    const existing = await this.getUserNutritionMemory();
+    const updated: UserNutritionMemory = {
+      dietaryPreferences:
+        input.dietaryPreferences !== undefined
+          ? sanitizeMemoryList(input.dietaryPreferences)
+          : existing.dietaryPreferences,
+      allergies:
+        input.allergies !== undefined ? sanitizeMemoryList(input.allergies) : existing.allergies,
+      dislikedFoods:
+        input.dislikedFoods !== undefined
+          ? sanitizeMemoryList(input.dislikedFoods)
+          : existing.dislikedFoods,
+      coachingNotes:
+        input.coachingNotes !== undefined
+          ? sanitizeMemoryList(input.coachingNotes)
+          : existing.coachingNotes,
+      updatedAt: new Date().toISOString(),
+    };
+    this.nutritionMemory.set(profile.id, updated);
+    return {
+      ...updated,
+      dietaryPreferences: [...updated.dietaryPreferences],
+      allergies: [...updated.allergies],
+      dislikedFoods: [...updated.dislikedFoods],
+      coachingNotes: [...updated.coachingNotes],
+    };
   }
 
   async getMeal(mealId: string) {
@@ -1258,6 +1429,15 @@ export class InMemoryStore implements AppRepository {
   }
 
   private mergeProfiles(sourceProfileId: string, targetProfileId: string): void {
+    const sourceMemory = this.nutritionMemory.get(sourceProfileId);
+    if (sourceMemory) {
+      const targetMemory = this.nutritionMemory.get(targetProfileId);
+      this.nutritionMemory.set(targetProfileId, {
+        ...(targetMemory ? mergeNutritionMemory(targetMemory, sourceMemory) : sourceMemory),
+        updatedAt: new Date().toISOString(),
+      });
+      this.nutritionMemory.delete(sourceProfileId);
+    }
     for (const [mealId, profileId] of this.mealProfiles) {
       if (profileId === sourceProfileId) this.mealProfiles.set(mealId, targetProfileId);
     }

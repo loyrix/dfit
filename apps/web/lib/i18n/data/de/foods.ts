@@ -17,8 +17,16 @@ export const deFoods: FoodPage[] = [
     per100g: { calories: 267, protein: 8.7, carbs: 53.3, fat: 2.7, fiber: 9.7, sodium: 317 },
     portions: [
       { label: "1 kleines Roti", grams: 40, note: "Thali-Größe oder dünnes Phulka ohne Fett" },
-      { label: "1 mittleres Roti", grams: 60, note: "die häufigste Größe in unseren Ernährungstagebüchern" },
-      { label: "1 großes Pfannen-Roti", grams: 90, note: "dickeres Fladenbrot oder Restaurantgröße" },
+      {
+        label: "1 mittleres Roti",
+        grams: 60,
+        note: "die häufigste Größe in unseren Ernährungstagebüchern",
+      },
+      {
+        label: "1 großes Pfannen-Roti",
+        grams: 90,
+        note: "dickeres Fladenbrot oder Restaurantgröße",
+      },
       { label: "2 mittlere Rotis", grams: 120 },
     ],
     observedRange:
@@ -92,10 +100,26 @@ export const deFoods: FoodPage[] = [
     ],
     per100g: { calories: 95, protein: 5.2, carbs: 12.8, fat: 2.3, fiber: 3.2, sodium: 210 },
     portions: [
-      { label: "1 kleine Schale (dünnes Dal)", grams: 120, note: "flüssigere Konsistenz für den Alltag" },
-      { label: "1 mittlere Schale (Standard zu Hause)", grams: 160, note: "die klassische Portion zum Mittagessen" },
-      { label: "1 große Restaurant-Schale", grams: 220, note: "dickflüssiger mit großzügigem Tadka" },
-      { label: "Dal Makhani (mit Sahne & Butter)", grams: 180, note: "schwarze Linsen reichhaltig verfeinert" },
+      {
+        label: "1 kleine Schale (dünnes Dal)",
+        grams: 120,
+        note: "flüssigere Konsistenz für den Alltag",
+      },
+      {
+        label: "1 mittlere Schale (Standard zu Hause)",
+        grams: 160,
+        note: "die klassische Portion zum Mittagessen",
+      },
+      {
+        label: "1 große Restaurant-Schale",
+        grams: 220,
+        note: "dickflüssiger mit großzügigem Tadka",
+      },
+      {
+        label: "Dal Makhani (mit Sahne & Butter)",
+        grams: 180,
+        note: "schwarze Linsen reichhaltig verfeinert",
+      },
     ],
     observedRange:
       "In echten Mahlzeiten schwankte eine Portion Dal zwischen 100 g und 250 g und 90 bis 280 kcal.",
@@ -161,10 +185,22 @@ export const deFoods: FoodPage[] = [
     ],
     per100g: { calories: 130, protein: 2.7, carbs: 28.2, fat: 0.3, fiber: 0.4, sodium: 1 },
     portions: [
-      { label: "1 kleine Schale / flache Tasse", grams: 100, note: "ca. 3 bis 4 gehäufte Esslöffel" },
-      { label: "1 mittlere Schale (Standardportion)", grams: 130, note: "ausgewogene Beilagenmenge" },
+      {
+        label: "1 kleine Schale / flache Tasse",
+        grams: 100,
+        note: "ca. 3 bis 4 gehäufte Esslöffel",
+      },
+      {
+        label: "1 mittlere Schale (Standardportion)",
+        grams: 130,
+        note: "ausgewogene Beilagenmenge",
+      },
       { label: "1 normaler flacher Teller", grams: 200, note: "Hauptmahlzeit-Portion" },
-      { label: "Große Restaurant-Portion / Biryani", grams: 280, note: "oft mit Öl und Gewürzen zubereitet" },
+      {
+        label: "Große Restaurant-Portion / Biryani",
+        grams: 280,
+        note: "oft mit Öl und Gewürzen zubereitet",
+      },
     ],
     observedRange:
       "In echten Ernährungstagebüchern variierten Reisportionen zwischen 80 g und 320 g pro Mahlzeit.",
@@ -227,9 +263,17 @@ export const deFoods: FoodPage[] = [
     per100g: { calories: 290, protein: 18.3, carbs: 3.6, fat: 22.5, fiber: 0, sodium: 18 },
     portions: [
       { label: "1 kleiner Würfel", grams: 20, note: "übliche Schnittgröße in Gemüsecurrys" },
-      { label: "Portion aus 4 Würfeln", grams: 80, note: "typische Menge in einer Einzelportion Curry" },
+      {
+        label: "Portion aus 4 Würfeln",
+        grams: 80,
+        note: "typische Menge in einer Einzelportion Curry",
+      },
       { label: "Standardportion 100g", grams: 100, note: "gängige Referenzmenge beim Kochen" },
-      { label: "Teller Paneer-Curry komplett", grams: 200, note: "enthält Würfel und reichhaltige Sauce" },
+      {
+        label: "Teller Paneer-Curry komplett",
+        grams: 200,
+        note: "enthält Würfel und reichhaltige Sauce",
+      },
     ],
     observedRange:
       "In erfassten Mahlzeiten reichten die Paneer-Mengen von 40 g bis 160 g pro Gericht.",
@@ -293,11 +337,18 @@ export const deFoods: FoodPage[] = [
     portions: [
       { label: "1 kleines Idli (Mini)", grams: 25, note: "Party- oder Snackgröße" },
       { label: "1 mittleres Idli (Standard)", grams: 40, note: "die klassische Haushaltsform" },
-      { label: "2 mittlere Idlis (Frühstücksportion)", grams: 80, note: "die gängigste Frühstücksmenge" },
-      { label: "2 Idlis mit Sambar & Chutney", grams: 200, note: "vollständiges Gericht mit Gemüsesuppe" },
+      {
+        label: "2 mittlere Idlis (Frühstücksportion)",
+        grams: 80,
+        note: "die gängigste Frühstücksmenge",
+      },
+      {
+        label: "2 Idlis mit Sambar & Chutney",
+        grams: 200,
+        note: "vollständiges Gericht mit Gemüsesuppe",
+      },
     ],
-    observedRange:
-      "Bei unseren Nutzern besteht ein typisches Frühstück meist aus 2 bis 4 Idlis.",
+    observedRange: "Bei unseren Nutzern besteht ein typisches Frühstück meist aus 2 bis 4 Idlis.",
     portionHonesty: [
       "Das Idli selbst ist fast fettfrei. Die Kalorienfalle liegt oft beim Kokos-Chutney, das durch geraspelte Kokosnuss viel Fett enthält.",
       "Sambar (würzige Linsensuppe) ist die kalorienärmere, ballaststoffreiche Beilage.",
@@ -356,10 +407,26 @@ export const deFoods: FoodPage[] = [
     ],
     per100g: { calories: 360, protein: 7.8, carbs: 52.4, fat: 13.8, fiber: 5.6, sodium: 340 },
     portions: [
-      { label: "1 einfache Paratha (hausgemacht)", grams: 80, note: "blättriger Teig mit Ghee gebraten" },
-      { label: "1 Aloo Paratha (mit Kartoffelfüllung)", grams: 120, note: "gefüllt mit gewürztem Kartoffelstampf" },
-      { label: "1 Paneer Paratha (mit Käsefüllung)", grams: 130, note: "proteinreicher, aber auch fettiger" },
-      { label: "Restaurant-Paratha mit Butter", grams: 150, note: "reichlich Fett im Teig und schmelzende Butter obenauf" },
+      {
+        label: "1 einfache Paratha (hausgemacht)",
+        grams: 80,
+        note: "blättriger Teig mit Ghee gebraten",
+      },
+      {
+        label: "1 Aloo Paratha (mit Kartoffelfüllung)",
+        grams: 120,
+        note: "gefüllt mit gewürztem Kartoffelstampf",
+      },
+      {
+        label: "1 Paneer Paratha (mit Käsefüllung)",
+        grams: 130,
+        note: "proteinreicher, aber auch fettiger",
+      },
+      {
+        label: "Restaurant-Paratha mit Butter",
+        grams: 150,
+        note: "reichlich Fett im Teig und schmelzende Butter obenauf",
+      },
     ],
     observedRange:
       "Eine Paratha schwankt je nach Füllung und Fettzugabe zwischen 70 g und über 180 g.",

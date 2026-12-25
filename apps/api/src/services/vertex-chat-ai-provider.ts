@@ -1,9 +1,17 @@
-import { GoogleGenAI } from "@google/genai";
+import {
+  FunctionCallingConfigMode,
+  GoogleGenAI,
+  type Content,
+  type FunctionDeclaration,
+  type Part,
+} from "@google/genai";
 import {
   ChatAiProviderError,
   type ChatAiProvider,
+  type ChatFunctionCall,
   type ChatGenerateInput,
   type ChatGenerateResult,
+  type ChatMessagePart,
 } from "./chat-ai-provider.js";
 import { withChatRetries } from "./chat-retry.js";
 
@@ -55,25 +63,50 @@ export class VertexChatAiProvider implements ChatAiProvider {
     const model = `projects/${this.options.project}/locations/${this.options.location}/publishers/google/models/${this.options.model}`;
 
     const systemInstruction = input.messages.find((m) => m.role === "system")?.content;
-    const chatMessages = input.messages
+    const chatMessages: Content[] = input.messages
       .filter((m) => m.role !== "system")
       .map((m) => ({
-        role: m.role === "assistant" ? ("model" as const) : ("user" as const),
-        parts: [{ text: m.content }],
+        role: m.role === "assistant" ? "model" : "user",
+        parts: (m.parts as Part[] | undefined) ?? [{ text: m.content }],
       }));
+
+    const budgetMs =
+      input.remainingBudgetMs !== undefined
+        ? Math.min(this.options.timeoutMs, input.remainingBudgetMs)
+        : this.options.timeoutMs;
 
     try {
       const response = await withChatRetries(
         (remainingMs) =>
           this.generateOnce(model, chatMessages, systemInstruction, input, remainingMs),
-        { totalBudgetMs: this.options.timeoutMs, sleepFn: this.options.sleepFn },
+        { totalBudgetMs: budgetMs, sleepFn: this.options.sleepFn },
       );
 
-      const text = response.text ?? "";
+      const rawParts = response.candidates?.[0]?.content?.parts as ChatMessagePart[] | undefined;
+      const text = rawParts
+        ? rawParts
+            .filter((part) => !part.thought && typeof part.text === "string")
+            .map((part) => part.text ?? "")
+            .join("")
+        : (response.text ?? "");
+
+      const functionCalls: ChatFunctionCall[] = [];
+      for (const part of rawParts ?? []) {
+        if (part.functionCall?.name) {
+          functionCalls.push({
+            ...(part.functionCall.id ? { id: part.functionCall.id } : {}),
+            name: part.functionCall.name,
+            args: part.functionCall.args ?? {},
+          });
+        }
+      }
+
       const usage = response.usageMetadata;
 
       return {
         content: text,
+        ...(functionCalls.length > 0 ? { functionCalls } : {}),
+        ...(rawParts && rawParts.length > 0 ? { rawParts } : {}),
         inputTokens: usage?.promptTokenCount ?? undefined,
         outputTokens: usage?.candidatesTokenCount ?? undefined,
         latencyMs: Date.now() - start,
@@ -93,7 +126,7 @@ export class VertexChatAiProvider implements ChatAiProvider {
   /** One attempt, aborted at `remainingMs` so the retry budget is never exceeded. */
   private async generateOnce(
     model: string,
-    chatMessages: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }>,
+    chatMessages: Content[],
     systemInstruction: string | undefined,
     input: ChatGenerateInput,
     remainingMs: number,
@@ -126,6 +159,20 @@ export class VertexChatAiProvider implements ChatAiProvider {
           ...(input.thinkingBudget === undefined
             ? {}
             : { thinkingConfig: { thinkingBudget: input.thinkingBudget } }),
+          ...(input.tools && input.tools.length > 0
+            ? {
+                tools: [{ functionDeclarations: input.tools as unknown as FunctionDeclaration[] }],
+                ...(input.toolMode
+                  ? {
+                      toolConfig: {
+                        functionCallingConfig: {
+                          mode: input.toolMode as FunctionCallingConfigMode,
+                        },
+                      },
+                    }
+                  : {}),
+              }
+            : {}),
           abortSignal: abortController.signal,
         },
       });

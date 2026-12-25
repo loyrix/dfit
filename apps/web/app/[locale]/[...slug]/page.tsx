@@ -150,8 +150,7 @@ export async function generateMetadata({ params }: CatchAllProps): Promise<Metad
 
     // Food detail
     if (p0 === calPrefix) {
-      const canonicalFood =
-        Object.keys(FOOD_SLUGS).find((k) => FOOD_SLUGS[k][locale] === p1) ?? p1;
+      const canonicalFood = Object.keys(FOOD_SLUGS).find((k) => FOOD_SLUGS[k][locale] === p1) ?? p1;
       const food = getLocalizedFood(canonicalFood, locale) ?? getFood(canonicalFood);
       if (food) {
         const baseMeta = foodMetadata(food);
@@ -214,20 +213,12 @@ export default async function LocalizedCatchAllPage({ params }: CatchAllProps) {
     }
     if (s === calPrefix) {
       return (
-        <CaloriesIndexView
-          locale={locale}
-          dict={dict}
-          foodsList={getLocalizedFoods(locale)}
-        />
+        <CaloriesIndexView locale={locale} dict={dict} foodsList={getLocalizedFoods(locale)} />
       );
     }
     if (s === guidePrefix) {
       return (
-        <GuidesIndexView
-          locale={locale}
-          dict={dict}
-          guidesList={getLocalizedGuides(locale)}
-        />
+        <GuidesIndexView locale={locale} dict={dict} guidesList={getLocalizedGuides(locale)} />
       );
     }
   }
@@ -238,8 +229,7 @@ export default async function LocalizedCatchAllPage({ params }: CatchAllProps) {
 
     // Calories food page
     if (p0 === calPrefix) {
-      const canonicalFood =
-        Object.keys(FOOD_SLUGS).find((k) => FOOD_SLUGS[k][locale] === p1) ?? p1;
+      const canonicalFood = Object.keys(FOOD_SLUGS).find((k) => FOOD_SLUGS[k][locale] === p1) ?? p1;
       const food = getLocalizedFood(canonicalFood, locale) ?? getFood(canonicalFood);
       if (!food) notFound();
       return <FoodArticle slug={canonicalFood} locale={locale} />;

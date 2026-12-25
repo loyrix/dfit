@@ -4,12 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Globe, Check, ChevronDown } from "lucide-react";
-import {
-  LOCALES,
-  LOCALE_MAP,
-  type Locale,
-  resolveMatchingPath,
-} from "@/lib/i18n";
+import { LOCALES, LOCALE_MAP, type Locale, resolveMatchingPath } from "@/lib/i18n";
 
 interface LanguageSwitcherProps {
   currentLocale?: Locale;
@@ -27,10 +22,7 @@ export function LanguageSwitcher({
   // Close when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
-      ) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setOpen(false);
       }
     }
@@ -82,7 +74,10 @@ export function LanguageSwitcher({
         >
           <Globe size={13} className="opacity-80" />
           <span>{currentInfo.nativeName}</span>
-          <ChevronDown size={11} className={`opacity-60 transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown
+            size={11}
+            className={`opacity-60 transition-transform ${open ? "rotate-180" : ""}`}
+          />
         </button>
 
         {open && (
@@ -145,7 +140,10 @@ export function LanguageSwitcher({
         <Globe size={14} className="opacity-80" />
         <span className="hidden sm:inline">{currentInfo.nativeName}</span>
         <span className="sm:hidden uppercase text-[11px] font-bold">{currentLocale}</span>
-        <ChevronDown size={12} className={`opacity-60 transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown
+          size={12}
+          className={`opacity-60 transition-transform ${open ? "rotate-180" : ""}`}
+        />
       </button>
 
       {open && (

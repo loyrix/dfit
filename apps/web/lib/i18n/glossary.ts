@@ -45,7 +45,8 @@ export const GLOSSARY: GlossaryEntry[] = [
       fr: "macros / macronutriments",
       ja: "マクロ栄養素 / マクロ",
     },
-    notes: "'Macros' / 'Makros' is widely accepted by gym and fitness audiences in all European languages.",
+    notes:
+      "'Macros' / 'Makros' is widely accepted by gym and fitness audiences in all European languages.",
   },
   {
     term: "protein",
@@ -71,7 +72,8 @@ export const GLOSSARY: GlossaryEntry[] = [
       fr: "glucides / glucides",
       ja: "炭水化物 / 糖質",
     },
-    notes: "In French nutrition labels, 'glucides' is the standard term. In Japanese, 炭水化物 is total carbs, 糖質 is net carbs.",
+    notes:
+      "In French nutrition labels, 'glucides' is the standard term. In Japanese, 炭水化物 is total carbs, 糖質 is net carbs.",
   },
   {
     term: "fat / fats",
@@ -310,7 +312,8 @@ export const GLOSSARY: GlossaryEntry[] = [
       fr: "perte de poids / perdre du poids",
       ja: "減量 / ダイエット",
     },
-    notes: "NEVER strengthen claims ('will make you lose weight' must remain 'helps support weight loss').",
+    notes:
+      "NEVER strengthen claims ('will make you lose weight' must remain 'helps support weight loss').",
   },
   {
     term: "maintenance",
@@ -369,7 +372,8 @@ export const GLOSSARY: GlossaryEntry[] = [
     definition: "Mandatory legal notice for translated policies.",
     translations: {
       es: "Esta traducción se proporciona únicamente para tu comodidad. En caso de discrepancia, la versión original en inglés es la legalmente vinculante.",
-      "pt-br": "Esta tradução é fornecida apenas para sua conveniência. Em caso de divergência, a versão original em inglês é a legalmente vinculativa.",
+      "pt-br":
+        "Esta tradução é fornecida apenas para sua conveniência. Em caso de divergência, a versão original em inglês é a legalmente vinculativa.",
       de: "Diese Übersetzung dient ausschließlich Informationszwecken. Bei Abweichungen ist allein die englische Originalfassung rechtsverbindlich.",
       fr: "Cette traduction est fournie uniquement pour votre commodité. En cas de divergence, la version originale anglaise fait foi et demeure juridiquement contraignante.",
       ja: "本翻訳は参考情報として提供されています。英語版と翻訳版で解釈に相違がある場合は、英語版が法的な効力を有します。",

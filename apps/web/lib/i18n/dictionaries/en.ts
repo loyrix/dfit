@@ -92,12 +92,10 @@ export const enDictionary: Dictionary = {
       pillNoBarcode: "No barcode required",
       pillCuisines: "Indian and global meals",
       pillThemes: "Light and dark app themes",
-      altFrenchToast:
-        "LogMyPlate meal detail screen showing French toast calories and macros",
+      altFrenchToast: "LogMyPlate meal detail screen showing French toast calories and macros",
       altThaliReview:
         "LogMyPlate review estimate screen showing an Indian thali with calories and macros",
-      altDashboard:
-        "LogMyPlate light theme dashboard with macro mix and weekly rhythm",
+      altDashboard: "LogMyPlate light theme dashboard with macro mix and weekly rhythm",
     },
     howItWorks: {
       badge: "How it works",
@@ -137,8 +135,7 @@ export const enDictionary: Dictionary = {
       paragraph2:
         "You stay in control of the final log. Scan, review, correct what needs correcting, then save the meal when it looks right.",
       macroMixBadge: "MACRO MIX",
-      altMealDetail:
-        "LogMyPlate meal detail screen showing macro profile and item contribution",
+      altMealDetail: "LogMyPlate meal detail screen showing macro profile and item contribution",
     },
     aiNutritionist: {
       badge: "✦ Premium",
@@ -149,8 +146,7 @@ export const enDictionary: Dictionary = {
       bullet2: "Weekly balance and macro check-ins on demand",
       bullet3: "Grounded in your real logs, not generic advice",
       altChat: "LogMyPlate AI Nutritionist chat answering what to eat for dinner",
-      altWeeklySummary:
-        "LogMyPlate weekly summary with macro mix and Ask AI Nutritionist",
+      altWeeklySummary: "LogMyPlate weekly summary with macro mix and Ask AI Nutritionist",
     },
     themes: {
       badge: "App theme",
@@ -173,8 +169,7 @@ export const enDictionary: Dictionary = {
       ],
     },
     premium: {
-      srTitle:
-        "30 days of Premium free at launch — premium AI nutrition tracking access",
+      srTitle: "30 days of Premium free at launch — premium AI nutrition tracking access",
       bannerAltLandscape:
         "LogMyPlate 30 days free launch offer: 5 AI meal scans a day, extra scans via ads, and premium features",
       bannerAltPortrait:
@@ -219,8 +214,7 @@ export const enDictionary: Dictionary = {
     headlinePrefix: "Download",
     headlineBrand: "LogMyPlate",
     headlineSubtitle: "AI Calorie Tracker",
-    description:
-      "Free on iPhone and Android. Start tracking meals from a photo in under a minute.",
+    description: "Free on iPhone and Android. Start tracking meals from a photo in under a minute.",
     featuresHeading: "What is included",
     features: [
       "Photo-based meal analysis — no barcodes",
@@ -242,8 +236,7 @@ export const enDictionary: Dictionary = {
     subtitle:
       "Answers to common questions about LogMyPlate, photo scanning, and account management.",
     contactBoxHeading: "Still have questions?",
-    contactBoxText:
-      "Reach out to our support team directly. We typically respond within 24 hours.",
+    contactBoxText: "Reach out to our support team directly. We typically respond within 24 hours.",
     contactButton: `Email us at ${APP_CONFIG.supportEmail}`,
     faqs: [
       {
@@ -296,7 +289,7 @@ export const enDictionary: Dictionary = {
       {
         title: "1. Overview",
         content: [
-          "LogMyPlate (\"we\", \"our\", or \"us\") respects your privacy. This Privacy Policy describes how we collect, use, and protect your information when you use our mobile application and related services.",
+          'LogMyPlate ("we", "our", or "us") respects your privacy. This Privacy Policy describes how we collect, use, and protect your information when you use our mobile application and related services.',
           "Our core design principle is privacy-first: we collect only what is necessary to analyze meals, provide nutritional estimates, and support your journal.",
         ],
       },
