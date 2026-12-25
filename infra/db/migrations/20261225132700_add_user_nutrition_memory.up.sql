@@ -10,3 +10,20 @@ create table if not exists user_nutrition_memory (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Allergies are health data and only the API may read them. Supabase grants its
+-- public roles access to every new table, so close that here. The API connects
+-- as the table owner, which row-level security does not restrict.
+alter table user_nutrition_memory enable row level security;
+
+do $$
+declare
+  public_role text;
+begin
+  for public_role in
+    select rolname from pg_roles where rolname in ('anon', 'authenticated')
+  loop
+    execute format('revoke all on table user_nutrition_memory from %I', public_role);
+  end loop;
+end
+$$;

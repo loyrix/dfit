@@ -341,6 +341,19 @@ type AppPlatform = NonNullable<ScanSession["platform"]>;
 type ProfileLifecycleEventType = "deactivated" | "deleted";
 type SqlExecutor = postgres.Sql | postgres.TransactionSql;
 
+/**
+ * Sessions written before this was fixed hold the snapshot as a JSON string
+ * inside the jsonb column, which made every one of them impossible to resume.
+ */
+const parseContextSnapshot = (value: unknown): unknown => {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+};
+
 const rewardedVerificationFromRow = (row: RewardedAdCallbackRow): RewardedAdServerVerification => {
   const rawQuery = row.raw_query ?? {};
   return {
@@ -4867,7 +4880,7 @@ export class PostgresStore implements AppRepository {
       values (
         ${input.profileId},
         ${input.maxTurns},
-        ${JSON.stringify(input.contextSnapshot)},
+        ${this.sql.json(toJsonValue(input.contextSnapshot))},
         ${localDateForTimezone(profile.timezone)}::date
       )
       returning id, session_date::text, created_at::text
@@ -4930,7 +4943,7 @@ export class PostgresStore implements AppRepository {
       id: session.id,
       turnCount: session.turn_count,
       maxTurns: session.max_turns,
-      contextSnapshot: session.context_snapshot,
+      contextSnapshot: parseContextSnapshot(session.context_snapshot),
       createdAt: session.created_at,
       closedAt: session.closed_at ?? undefined,
       messages: messages.map((message) => ({
