@@ -16,6 +16,22 @@ export type PaymentAttempt = {
   created_at: string;
 };
 
+/**
+ * A sale in the currency Paddle pays us in, at the rate Paddle itself used,
+ * after refunds and chargebacks. Minor units, like every amount here.
+ */
+export type Payout = {
+  currency_code: string;
+  /** What the customer paid, tax included. */
+  total: number;
+  tax: number;
+  fee: number;
+  /** What is left for us: total less tax and Paddle's fee. */
+  earnings: number;
+  /** Already taken off `total`. */
+  refunded: number;
+};
+
 export type Transaction = {
   id: string;
   status: string;
@@ -25,8 +41,10 @@ export type Transaction = {
   customer_id: string | null;
   /** Null when Paddle has no customer yet, or the key may not read customers. */
   email: string | null;
-  /** Minor units, e.g. cents. */
+  /** Minor units of `currency_code`, e.g. cents. Never add these across currencies. */
   total: number;
+  /** Null until Paddle has settled the payment. */
+  payout: Payout | null;
   country: string | null;
   /** Percentage taken off, when a percentage discount was applied. */
   discount_percent: number | null;
@@ -52,7 +70,17 @@ type PaddleTransaction = {
   customer_id: string | null;
   customer?: { email?: string } | null;
   discount?: { type?: string; amount?: string } | null;
-  details?: { totals?: { total?: string; grand_total?: string } };
+  details?: {
+    totals?: { total?: string; grand_total?: string };
+    payout_totals?: { grand_total?: string } | null;
+    adjusted_payout_totals?: {
+      currency_code: string;
+      total: string;
+      tax: string;
+      fee: string;
+      earnings: string;
+    } | null;
+  };
   billing_details?: { address?: { country_code?: string } };
   address?: { country_code?: string } | null;
   payments?: {
@@ -71,22 +99,62 @@ type PaddleTransaction = {
  */
 const RELATED = "&include=customer,address,discount";
 
-export async function listTransactions(limit = 100): Promise<Transaction[]> {
+/** Paddle never returns more than this per request, whatever is asked for. */
+const PAGE_SIZE = 30;
+
+/** Plenty for now; the revenue page says so if it is ever reached. */
+export const TRANSACTION_LIMIT = 1000;
+
+const minor = (value: string | undefined) => Number.parseInt(value ?? "0", 10) || 0;
+
+function payoutOf(details: PaddleTransaction["details"]): Payout | null {
+  const settled = details?.adjusted_payout_totals;
+  if (!settled) return null;
+  const total = minor(settled.total);
+  return {
+    currency_code: settled.currency_code,
+    total,
+    tax: minor(settled.tax),
+    fee: minor(settled.fee),
+    earnings: minor(settled.earnings),
+    refunded: Math.max(minor(details?.payout_totals?.grand_total) - total, 0),
+  };
+}
+
+export async function listTransactions(limit = TRANSACTION_LIMIT): Promise<Transaction[]> {
   const { key, base } = config();
-  const url = `${base}/transactions?per_page=${limit}&order_by=created_at[DESC]`;
-  const read = (extra: string) =>
-    fetch(url + extra, { headers: { authorization: `Bearer ${key}` }, cache: "no-store" });
+  let related = RELATED;
+  const read = (after: string | undefined) =>
+    fetch(
+      `${base}/transactions?per_page=${PAGE_SIZE}&order_by=created_at[DESC]${related}${after ? `&after=${after}` : ""}`,
+      { headers: { authorization: `Bearer ${key}` }, cache: "no-store" },
+    );
 
-  let response = await read(RELATED);
-  if (response.status === 403) response = await read("");
+  const rows: PaddleTransaction[] = [];
+  let more = true;
+  while (more && rows.length < limit) {
+    const after = rows.at(-1)?.id;
+    let response = await read(after);
+    if (response.status === 403 && related) {
+      related = "";
+      response = await read(after);
+    }
 
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`Paddle ${response.status}: ${text.slice(0, 300)}`);
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`Paddle ${response.status}: ${text.slice(0, 300)}`);
+    }
+
+    const payload = (await response.json()) as {
+      data?: PaddleTransaction[];
+      meta?: { pagination?: { has_more?: boolean } };
+    };
+    const page = payload.data ?? [];
+    rows.push(...page);
+    more = page.length > 0 && payload.meta?.pagination?.has_more === true;
   }
 
-  const payload = (await response.json()) as { data?: PaddleTransaction[] };
-  return (payload.data ?? []).map((row) => ({
+  return rows.slice(0, limit).map((row) => ({
     id: row.id,
     status: row.status,
     currency_code: row.currency_code,
@@ -96,9 +164,8 @@ export async function listTransactions(limit = 100): Promise<Transaction[]> {
     email: row.customer?.email ?? null,
     // What the customer is asked to pay, tax included; `total` is the fallback
     // for rows old enough not to carry it.
-    total:
-      Number.parseInt(row.details?.totals?.grand_total ?? row.details?.totals?.total ?? "0", 10) ||
-      0,
+    total: minor(row.details?.totals?.grand_total ?? row.details?.totals?.total),
+    payout: payoutOf(row.details),
     country: row.billing_details?.address?.country_code ?? row.address?.country_code ?? null,
     discount_percent:
       row.discount?.type === "percentage" ? Number(row.discount.amount) || null : null,
@@ -160,8 +227,20 @@ export function explainTransaction(transaction: Transaction): Outcome {
   const method = last?.method ? (METHODS[last.method] ?? last.method) : "an unknown method";
   const tries = attempts.length > 1 ? ` ${attempts.length} attempts.` : "";
 
-  if (status === "completed" || status === "billed" || status === "paid") {
-    return { stage: "Paid", detail: "Payment taken.", tone: "green" };
+  if (isPaid(transaction)) {
+    if (transaction.total === 0) {
+      return { stage: "Free", detail: "Nothing to pay after the discount.", tone: "green" };
+    }
+    const refunded = transaction.payout?.refunded ?? 0;
+    if (transaction.payout && refunded > 0) {
+      const amount = formatMoney(refunded, transaction.payout.currency_code);
+      return {
+        stage: transaction.payout.total > 0 ? "Partly refunded" : "Refunded",
+        detail: `Paid by ${method}, then ${amount} was refunded or charged back.`,
+        tone: "red",
+      };
+    }
+    return { stage: "Paid", detail: `Paid by ${method}.${tries}`, tone: "green" };
   }
   if (status === "canceled") {
     return { stage: "Cancelled", detail: "Cancelled in Paddle.", tone: "gray" };
@@ -238,20 +317,47 @@ export function explainTransaction(transaction: Transaction): Outcome {
   };
 }
 
-/** Completed revenue in major units, net of refunded and cancelled rows. */
-export function netRevenue(transactions: Transaction[]) {
-  return (
-    transactions
-      .filter(
-        (transaction) => transaction.status === "completed" || transaction.status === "billed",
-      )
-      .reduce((sum, transaction) => sum + transaction.total, 0) / 100
-  );
+export function isPaid({ status }: Transaction) {
+  return status === "completed" || status === "billed" || status === "paid";
+}
+
+/** Formats minor units, allowing for currencies such as JPY that have none. */
+export function formatMoney(amount: number, currency: string) {
+  const format = new Intl.NumberFormat("en-US", { style: "currency", currency });
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+  return format.format(amount / 10 ** digits);
+}
+
+const NOTHING = { orders: 0, total: 0, tax: 0, fee: 0, earnings: 0, refunded: 0 };
+
+/**
+ * Sales added up in the payout currency. Anything Paddle has not converted into
+ * that currency is counted in `unconverted` rather than added at face value,
+ * which is how 435 baht once passed for 435 dollars.
+ */
+export function summarizeSales(transactions: Transaction[]) {
+  const paid = transactions.filter((row) => isPaid(row) && row.total > 0);
+  const currency = paid.find((row) => row.payout)?.payout?.currency_code ?? "USD";
+  const summary = { ...NOTHING, currency, unconverted: 0 };
+  for (const { payout } of paid) {
+    if (payout?.currency_code !== currency) {
+      summary.unconverted += 1;
+      continue;
+    }
+    summary.orders += 1;
+    summary.total += payout.total;
+    summary.tax += payout.tax;
+    summary.fee += payout.fee;
+    summary.earnings += payout.earnings;
+    summary.refunded += payout.refunded;
+  }
+  return summary;
 }
 
 /** Cached for the panels; revenue changes on the order of days, not seconds. */
 export const cachedTransactions = unstable_cache(
-  (limit: number) => listTransactions(limit),
-  ["privydock", "transactions"],
+  () => listTransactions(),
+  // Bump when Transaction changes shape: cached rows outlive a deployment.
+  ["privydock", "transactions", "v2"],
   { revalidate: 60 },
 );

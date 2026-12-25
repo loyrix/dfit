@@ -4,7 +4,7 @@ import { Metric, PageHeader, formatDate, formatNumber } from "../../components/u
 import { SourceError, safe } from "../../components/source-error";
 import { CaptureButton } from "../../components/capture-button";
 import { cachedDownloadObjects } from "./cloudflare";
-import { cachedTransactions, netRevenue } from "./paddle";
+import { cachedTransactions, formatMoney, summarizeSales } from "./paddle";
 import { autoCapturePrivydock } from "./snapshots";
 import {
   CLIENT_HUMAN,
@@ -45,7 +45,7 @@ export async function PrivydockOverview() {
           new Date().toISOString(),
         ),
       ),
-      safe(() => cachedTransactions(100)),
+      safe(() => cachedTransactions()),
     ]);
 
   const humanTraffic = traffic.ok
@@ -82,6 +82,8 @@ export async function PrivydockOverview() {
   const activeInstalls = installs.ok
     ? installs.data.rows.filter((row) => Date.parse(row.last_seen) > Date.now() - 30 * DAY).length
     : null;
+
+  const sales = transactions.ok ? summarizeSales(transactions.data) : null;
 
   return (
     <>
@@ -139,8 +141,12 @@ export async function PrivydockOverview() {
         />
         <Metric
           label="Revenue"
-          value={transactions.ok ? `$${netRevenue(transactions.data).toFixed(2)}` : "—"}
-          sub="Completed Paddle transactions"
+          value={sales ? formatMoney(sales.total, sales.currency) : "—"}
+          sub={
+            sales
+              ? `${formatMoney(sales.earnings, sales.currency)} after tax and Paddle's fee`
+              : "Paddle could not be read"
+          }
         />
       </section>
 

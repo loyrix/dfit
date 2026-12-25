@@ -9,14 +9,36 @@ import {
   formatDate,
   formatNumber,
 } from "../../components/ui";
-import { cachedTransactions, explainTransaction, netRevenue } from "../../sources/privydock/paddle";
+import {
+  TRANSACTION_LIMIT,
+  type Transaction,
+  cachedTransactions,
+  explainTransaction,
+  formatMoney,
+  isPaid,
+  summarizeSales,
+} from "../../sources/privydock/paddle";
 import { listWebhookEvents } from "../../sources/privydock/supabase";
 
 export const dynamic = "force-dynamic";
 
+/** Sales grouped by a property of the transaction, biggest first. */
+function salesBy(rows: Transaction[], key: (row: Transaction) => string) {
+  const groups = new Map<string, Transaction[]>();
+  for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row]);
+  return [...groups.entries()]
+    .map(([label, group]) => ({
+      label,
+      orders: group.length,
+      charged: group.reduce((sum, row) => sum + row.total, 0),
+      sales: summarizeSales(group),
+    }))
+    .sort((a, b) => b.sales.total - a.sales.total);
+}
+
 export default async function RevenuePage() {
   const [transactions, webhooks] = await Promise.all([
-    safe(() => cachedTransactions(100)),
+    safe(() => cachedTransactions()),
     safe(() => listWebhookEvents(20)),
   ]);
 
@@ -24,19 +46,19 @@ export default async function RevenuePage() {
     ...row,
     outcome: explainTransaction(row),
   }));
-  const completed = rows.filter((row) => row.status === "completed" || row.status === "billed");
-  const unpaid = rows.filter((row) => row.outcome.stage !== "Paid");
+  const paid = rows.filter((row) => isPaid(row) && row.total > 0);
+  const free = rows.filter((row) => isPaid(row) && row.total === 0);
+  const unpaid = rows.filter((row) => !isPaid(row));
+  const sales = summarizeSales(rows);
+  const money = (amount: number) => formatMoney(amount, sales.currency);
+  const byCurrency = salesBy(paid, (row) => row.currency_code);
+  const byCountry = salesBy(paid, (row) => row.country ?? "Unknown");
   const stoppedAt = Object.entries(
     unpaid.reduce<Record<string, number>>((acc, row) => {
       acc[row.outcome.stage] = (acc[row.outcome.stage] ?? 0) + 1;
       return acc;
     }, {}),
   ).sort((a, b) => b[1] - a[1]);
-  const byCountry = completed.reduce<Record<string, number>>((acc, row) => {
-    const key = row.country ?? "??";
-    acc[key] = (acc[key] ?? 0) + row.total;
-    return acc;
-  }, {});
 
   const lastWebhook = webhooks.ok ? webhooks.data.rows[0] : undefined;
 
@@ -45,36 +67,87 @@ export default async function RevenuePage() {
       <PageHeader
         eyebrow="PrivyDock"
         title="Revenue"
-        description="Paddle transactions and how far each checkout got, plus webhook health — a stale last-received timestamp is the earliest warning that licence delivery has broken."
+        description="Paddle's own figures for every sale, whatever currency it was paid in, and how far each checkout got, plus webhook health — a stale last-received timestamp is the earliest warning that licence delivery has broken."
       />
 
       {transactions.ok ? (
-        <section className="grid metrics">
-          <Metric
-            label="Net revenue"
-            value={`$${netRevenue(rows).toFixed(2)}`}
-            sub="Completed, net of refunds"
-          />
-          <Metric
-            label="Checkouts"
-            value={formatNumber(rows.length)}
-            sub={`${formatNumber(completed.length)} completed`}
-          />
-          <Metric
-            label="Not paid"
-            value={formatNumber(unpaid.length)}
-            sub={stoppedAt.map(([stage, count]) => `${stage} ${count}`).join(" · ")}
-          />
-          <Metric
-            label="Countries"
-            value={Object.keys(byCountry).length}
-            sub={Object.entries(byCountry)
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 4)
-              .map(([country, total]) => `${country} $${(total / 100).toFixed(0)}`)
-              .join(" · ")}
-          />
-        </section>
+        <>
+          <section className="grid metrics">
+            <Metric
+              label="Sales"
+              value={money(sales.total)}
+              sub={
+                sales.unconverted
+                  ? `${formatNumber(sales.unconverted)} more not yet converted by Paddle`
+                  : `In ${sales.currency} at Paddle's rate, tax included, after refunds`
+              }
+            />
+            <Metric
+              label="You keep"
+              value={money(sales.earnings)}
+              sub="After tax and Paddle's fee"
+            />
+            <Metric
+              label="Paddle's fee"
+              value={money(sales.fee)}
+              sub={`${money(sales.tax)} tax collected and paid by Paddle`}
+            />
+            <Metric
+              label="Refunded"
+              value={money(sales.refunded)}
+              sub="Refunds and chargebacks, already taken off"
+            />
+            <Metric
+              label="Paid orders"
+              value={formatNumber(paid.length)}
+              sub={`${formatNumber(free.length)} more were free after a discount`}
+            />
+            <Metric
+              label="Not paid"
+              value={formatNumber(unpaid.length)}
+              sub={stoppedAt.map(([stage, count]) => `${stage} ${count}`).join(" · ")}
+            />
+          </section>
+
+          {paid.length ? (
+            <section className="grid two-col mt-6">
+              {[
+                { title: "By currency", groups: byCurrency, showCharged: true },
+                { title: "By country", groups: byCountry, showCharged: false },
+              ].map(({ title, groups, showCharged }) => (
+                <div className="panel" key={title}>
+                  <div className="metric-label">{title}</div>
+                  <div className="table-wrap mt-3">
+                    <table className="table table-fit">
+                      <thead>
+                        <tr>
+                          <th>{showCharged ? "Currency" : "Country"}</th>
+                          <th>Orders</th>
+                          {showCharged ? <th>Charged</th> : null}
+                          <th>Sales ({sales.currency})</th>
+                          <th>You keep</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {groups.map((group) => (
+                          <tr key={group.label}>
+                            <td>{group.label}</td>
+                            <td>{formatNumber(group.orders)}</td>
+                            {showCharged ? (
+                              <td>{formatMoney(group.charged, group.label)}</td>
+                            ) : null}
+                            <td>{formatMoney(group.sales.total, group.sales.currency)}</td>
+                            <td>{formatMoney(group.sales.earnings, group.sales.currency)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
+            </section>
+          ) : null}
+        </>
       ) : (
         <SourceError source="Paddle" message={transactions.error} />
       )}
@@ -85,6 +158,9 @@ export default async function RevenuePage() {
           What happened is read from Paddle&apos;s record of each payment attempt. Paddle knows the
           step a checkout stopped at and what the bank or wallet answered, not why someone closed
           the window.
+          {rows.length >= TRANSACTION_LIMIT
+            ? ` Only the latest ${formatNumber(TRANSACTION_LIMIT)} are read, so the totals above leave out older sales.`
+            : null}
         </p>
         {!transactions.ok ? (
           <p className="muted mt-3 text-sm">
@@ -98,7 +174,11 @@ export default async function RevenuePage() {
                   <th>Created</th>
                   <th>Customer</th>
                   <th>What happened</th>
-                  <th>Total</th>
+                  <th>Charged</th>
+                  <th>Sale ({sales.currency})</th>
+                  <th>Tax</th>
+                  <th>Fee</th>
+                  <th>You keep</th>
                   <th>Country</th>
                   <th>Id</th>
                 </tr>
@@ -113,11 +193,16 @@ export default async function RevenuePage() {
                       <div className="muted mt-1 text-sm">{row.outcome.detail}</div>
                     </td>
                     <td>
-                      {row.currency_code} {(row.total / 100).toFixed(2)}
+                      {formatMoney(row.total, row.currency_code)}
                       {row.discount_percent ? (
                         <div className="muted text-sm">{row.discount_percent}% off</div>
                       ) : null}
                     </td>
+                    {(["total", "tax", "fee", "earnings"] as const).map((part) => (
+                      <td key={part}>
+                        {row.payout ? formatMoney(row.payout[part], row.payout.currency_code) : "—"}
+                      </td>
+                    ))}
                     <td>{row.country ?? "—"}</td>
                     <td>{row.id}</td>
                   </tr>
