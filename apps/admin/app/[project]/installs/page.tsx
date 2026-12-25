@@ -25,6 +25,9 @@ export const dynamic = "force-dynamic";
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/** Larger than any trial's remaining time, so ended trials can sort after running ones. */
+const ENDED_LAST = 100 * 365 * DAY;
+
 /** "Version 27.0 (Build 26A5421a)" is what the app reports; the build is noise here. */
 function macOsRelease(value: string | null) {
   if (!value) return "Unknown";
@@ -121,7 +124,7 @@ export default async function InstallsPage({
   // wherever its link says.
   const listParams = {
     page: query.page,
-    sort: query.sort ?? "trialEnds",
+    sort: query.sort ?? "daysLeft",
     direction: query.direction ?? (query.sort ? undefined : "asc"),
   };
   const basePath = `/${project}/installs`;
@@ -182,20 +185,33 @@ export default async function InstallsPage({
   const returning = rows.filter((row) => (row.heartbeat_count ?? 0) > 1);
   const licensed = rows.filter((row) => row.license_id);
 
+  // Licensed installs have no clock to run out; an empty value sorts them
+  // to the bottom in either direction rather than pretending to be urgent.
+  const trialEnd = (row: InstallRow) => {
+    const ends = row.license_id ? null : trialEndsOn(row, windows);
+    return ends ? new Date(ends) : null;
+  };
+
+  // Running trials come before ended ones in both directions. Descending gets
+  // that for free (ended ones are negative); ascending has to move them past
+  // every running trial, most recently ended first.
+  const daysLeftRank = (row: InstallRow) => {
+    const ends = trialEnd(row);
+    if (!ends) return null;
+    const remaining = ends.getTime() - now;
+    return remaining <= 0 && listParams.direction === "asc" ? ENDED_LAST - remaining : remaining;
+  };
+
   const { rows: visibleRows, pageInfo } = resolveTableState(rows, undefined, listParams, {
     defaultPageSize: 25,
-    defaultSort: "trialEnds",
+    defaultSort: "daysLeft",
     sorters: {
       checkIns: (row) => row.heartbeat_count ?? 0,
       version: (row) => versionRank(row.app_version),
       reinstalls: (row) => reinstalls(row),
       lastSeen: (row) => new Date(row.last_seen),
-      // Licensed installs have no clock to run out; an empty value sorts them
-      // to the bottom in either direction rather than pretending to be urgent.
-      trialEnds: (row) => {
-        const ends = row.license_id ? null : trialEndsOn(row, windows);
-        return ends ? new Date(ends) : null;
-      },
+      trialEnds: trialEnd,
+      daysLeft: daysLeftRank,
     },
   });
   const sortable = { basePath, params: listParams, pageInfo };
@@ -338,7 +354,11 @@ export default async function InstallsPage({
                         Trial ends
                       </SortableHeader>
                     </th>
-                    <th>Days left</th>
+                    <th>
+                      <SortableHeader {...sortable} sort="daysLeft">
+                        Days left
+                      </SortableHeader>
+                    </th>
                     <th>Status</th>
                   </tr>
                 </thead>
