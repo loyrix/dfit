@@ -19,7 +19,8 @@ export function Footer({ locale = "en", dict }: FooterProps) {
   const supportHref = locale === "en" ? "/support" : `/${locale}/${CORE_ROUTES.support[locale]}`;
   const privacyHref = locale === "en" ? "/privacy" : `/${locale}/${CORE_ROUTES.privacy[locale]}`;
   const termsHref = locale === "en" ? "/terms" : `/${locale}/${CORE_ROUTES.terms[locale]}`;
-  const dataDeletionHref = locale === "en" ? "/data-deletion" : `/${locale}/${CORE_ROUTES.dataDeletion[locale]}`;
+  const dataDeletionHref =
+    locale === "en" ? "/data-deletion" : `/${locale}/${CORE_ROUTES.dataDeletion[locale]}`;
 
   const footerGroups = [
     {
@@ -114,7 +115,9 @@ export function Footer({ locale = "en", dict }: FooterProps) {
           style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
         >
           <div className="flex items-center gap-4">
-            <span>© {year} {dict?.copyright ?? "LogMyPlate. All rights reserved."}</span>
+            <span>
+              © {year} {dict?.copyright ?? "LogMyPlate. All rights reserved."}
+            </span>
             <LanguageSwitcher currentLocale={locale} variant="footer" />
           </div>
           <span className="text-center sm:text-right">

@@ -16,8 +16,16 @@ export const frFoods: FoodPage[] = [
     ],
     per100g: { calories: 267, protein: 8.7, carbs: 53.3, fat: 2.7, fiber: 9.7, sodium: 317 },
     portions: [
-      { label: "1 petit roti", grams: 40, note: "taille thali ou phulka très fin sans matière grasse" },
-      { label: "1 roti moyen", grams: 60, note: "la taille la plus courante dans nos journaux alimentaires" },
+      {
+        label: "1 petit roti",
+        grams: 40,
+        note: "taille thali ou phulka très fin sans matière grasse",
+      },
+      {
+        label: "1 roti moyen",
+        grams: 60,
+        note: "la taille la plus courante dans nos journaux alimentaires",
+      },
       { label: "1 grand roti de poêle", grams: 90, note: "plus épais ou taille restaurant" },
       { label: "2 rotis moyens", grams: 120 },
     ],
@@ -93,9 +101,17 @@ export const frFoods: FoodPage[] = [
     per100g: { calories: 95, protein: 5.2, carbs: 12.8, fat: 2.3, fiber: 3.2, sodium: 210 },
     portions: [
       { label: "1 petit bol (dal fluide)", grams: 120, note: "consistance légère du quotidien" },
-      { label: "1 bol moyen (standard maison)", grams: 160, note: "portion individuelle habituelle" },
+      {
+        label: "1 bol moyen (standard maison)",
+        grams: 160,
+        note: "portion individuelle habituelle",
+      },
       { label: "1 grand bol de restaurant", grams: 220, note: "plus onctueux avec tadka généreux" },
-      { label: "Dal Makhani (au beurre et à la crème)", grams: 180, note: "recette riche en lentilles noires et crème" },
+      {
+        label: "Dal Makhani (au beurre et à la crème)",
+        grams: 180,
+        note: "recette riche en lentilles noires et crème",
+      },
     ],
     observedRange:
       "Sur les repas réels enregistrés, une portion de dal varie généralement de 100 g à 250 g, pour 90 à 280 kcal.",
@@ -161,10 +177,22 @@ export const frFoods: FoodPage[] = [
     ],
     per100g: { calories: 130, protein: 2.7, carbs: 28.2, fat: 0.3, fiber: 0.4, sodium: 1 },
     portions: [
-      { label: "1 petit bol / portion légère", grams: 100, note: "environ 3 à 4 cuillères à soupe bombées" },
-      { label: "1 bol moyen (portion standard)", grams: 130, note: "accompagnement individuel équilibré" },
+      {
+        label: "1 petit bol / portion légère",
+        grams: 100,
+        note: "environ 3 à 4 cuillères à soupe bombées",
+      },
+      {
+        label: "1 bol moyen (portion standard)",
+        grams: 130,
+        note: "accompagnement individuel équilibré",
+      },
       { label: "1 assiette plate normale", grams: 200, note: "portion de plat principal" },
-      { label: "Grande assiette de restaurant / Biryani", grams: 280, note: "souvent cuisiné avec de l'huile et des épices" },
+      {
+        label: "Grande assiette de restaurant / Biryani",
+        grams: 280,
+        note: "souvent cuisiné avec de l'huile et des épices",
+      },
     ],
     observedRange:
       "Sur les repas réels enregistrés, les portions de riz oscillent entre 80 g et 320 g par assiette.",
@@ -226,10 +254,22 @@ export const frFoods: FoodPage[] = [
     ],
     per100g: { calories: 290, protein: 18.3, carbs: 3.6, fat: 22.5, fiber: 0, sodium: 18 },
     portions: [
-      { label: "1 petit dé individuel", grams: 20, note: "découpe usuelle dans les currys de légumes" },
-      { label: "Portion de 4 dés moyens", grams: 80, note: "quantité habituelle dans une assiette individuelle" },
+      {
+        label: "1 petit dé individuel",
+        grams: 20,
+        note: "découpe usuelle dans les currys de légumes",
+      },
+      {
+        label: "Portion de 4 dés moyens",
+        grams: 80,
+        note: "quantité habituelle dans une assiette individuelle",
+      },
       { label: "Portion standard de 100g", grams: 100, note: "mesure de référence en cuisine" },
-      { label: "Assiette de curry de paneer complète", grams: 200, note: "comprend les dés et la sauce mijotée" },
+      {
+        label: "Assiette de curry de paneer complète",
+        grams: 200,
+        note: "comprend les dés et la sauce mijotée",
+      },
     ],
     observedRange:
       "Sur les repas réels enregistrés, les portions de paneer varient de 40 g à 160 g de fromage par plat.",
@@ -292,9 +332,21 @@ export const frFoods: FoodPage[] = [
     per100g: { calories: 145, protein: 4.8, carbs: 30.2, fat: 0.5, fiber: 1.5, sodium: 120 },
     portions: [
       { label: "1 petit idli (mini)", grams: 25, note: "format cocktail ou buffet" },
-      { label: "1 idli moyen (taille standard)", grams: 40, note: "le format familial traditionnel" },
-      { label: "2 idlis moyens (petit-déjeuner type)", grams: 80, note: "la portion matinale la plus courante" },
-      { label: "2 idlis avec sambar et chutney", grams: 200, note: "repas complet avec bouillon de légumes" },
+      {
+        label: "1 idli moyen (taille standard)",
+        grams: 40,
+        note: "le format familial traditionnel",
+      },
+      {
+        label: "2 idlis moyens (petit-déjeuner type)",
+        grams: 80,
+        note: "la portion matinale la plus courante",
+      },
+      {
+        label: "2 idlis avec sambar et chutney",
+        grams: 200,
+        note: "repas complet avec bouillon de légumes",
+      },
     ],
     observedRange:
       "Dans les journaux alimentaires de nos utilisateurs, un petit-déjeuner se compose généralement de 2 à 4 idlis.",
@@ -356,10 +408,26 @@ export const frFoods: FoodPage[] = [
     ],
     per100g: { calories: 360, protein: 7.8, carbs: 52.4, fat: 13.8, fiber: 5.6, sodium: 340 },
     portions: [
-      { label: "1 paratha nature maison moyenne", grams: 80, note: "pâte feuilletée dorée au ghee" },
-      { label: "1 Aloo Paratha (farcie aux pommes de terre)", grams: 120, note: "garnie d'une purée épicée aux herbes" },
-      { label: "1 Paneer Paratha (farcie au fromage)", grams: 130, note: "plus protéinée, mais aussi plus riche en matières grasses" },
-      { label: "Paratha de restaurant avec beurre", grams: 150, note: "généreusement beurrée au service" },
+      {
+        label: "1 paratha nature maison moyenne",
+        grams: 80,
+        note: "pâte feuilletée dorée au ghee",
+      },
+      {
+        label: "1 Aloo Paratha (farcie aux pommes de terre)",
+        grams: 120,
+        note: "garnie d'une purée épicée aux herbes",
+      },
+      {
+        label: "1 Paneer Paratha (farcie au fromage)",
+        grams: 130,
+        note: "plus protéinée, mais aussi plus riche en matières grasses",
+      },
+      {
+        label: "Paratha de restaurant avec beurre",
+        grams: 150,
+        note: "généreusement beurrée au service",
+      },
     ],
     observedRange:
       "Une paratha peut peser de 70 g (faite maison simple) à plus de 180 g dans les restaurants traditionnels.",

@@ -47,9 +47,7 @@ function PhoneShot({
 export function HomeView({ locale, dict }: HomeViewProps) {
   const t = dict.home;
   const isEn = locale === "en";
-  const canonicalUrl = isEn
-    ? APP_CONFIG.websiteUrl
-    : `${APP_CONFIG.websiteUrl}/${locale}`;
+  const canonicalUrl = isEn ? APP_CONFIG.websiteUrl : `${APP_CONFIG.websiteUrl}/${locale}`;
 
   const homeJsonLd = [
     {
@@ -240,11 +238,7 @@ export function HomeView({ locale, dict }: HomeViewProps) {
         </div>
       </section>
 
-      <section
-        id="how-it-works"
-        className="px-5 py-24 sm:px-6"
-        aria-label={t.howItWorks.title}
-      >
+      <section id="how-it-works" className="px-5 py-24 sm:px-6" aria-label={t.howItWorks.title}>
         <div className="mx-auto max-w-6xl">
           <div className="mb-14 max-w-2xl">
             <p
@@ -395,24 +389,22 @@ export function HomeView({ locale, dict }: HomeViewProps) {
               <p>{t.aiNutritionist.paragraph1}</p>
             </div>
             <ul className="mt-7 flex flex-col gap-3.5">
-              {[
-                t.aiNutritionist.bullet1,
-                t.aiNutritionist.bullet2,
-                t.aiNutritionist.bullet3,
-              ].map((point) => (
-                <li
-                  key={point}
-                  className="flex items-start gap-3 text-[15px]"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  <span
-                    className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full"
-                    style={{ background: "var(--app-teal)" }}
-                    aria-hidden="true"
-                  />
-                  {point}
-                </li>
-              ))}
+              {[t.aiNutritionist.bullet1, t.aiNutritionist.bullet2, t.aiNutritionist.bullet3].map(
+                (point) => (
+                  <li
+                    key={point}
+                    className="flex items-start gap-3 text-[15px]"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <span
+                      className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full"
+                      style={{ background: "var(--app-teal)" }}
+                      aria-hidden="true"
+                    />
+                    {point}
+                  </li>
+                ),
+              )}
             </ul>
           </div>
 

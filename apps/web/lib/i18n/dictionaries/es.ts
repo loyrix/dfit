@@ -96,8 +96,7 @@ export const esDictionary: Dictionary = {
         "Pantalla de detalle de comida en LogMyPlate con calorías y macros de tostadas francesas",
       altThaliReview:
         "Pantalla de revisión de estimación en LogMyPlate mostrando un thali indio con calorías y macros",
-      altDashboard:
-        "Panel de LogMyPlate en tema claro con distribución de macros y ritmo semanal",
+      altDashboard: "Panel de LogMyPlate en tema claro con distribución de macros y ritmo semanal",
     },
     howItWorks: {
       badge: "Cómo funciona",
@@ -148,7 +147,8 @@ export const esDictionary: Dictionary = {
       bullet1: "Ideas de comidas adaptadas a tus calorías disponibles",
       bullet2: "Evaluación de balance semanal y macros al instante",
       bullet3: "Basado en tus registros reales, sin consejos genéricos",
-      altChat: "Chat con el Nutricionista de IA en LogMyPlate respondiendo sugerencias para la cena",
+      altChat:
+        "Chat con el Nutricionista de IA en LogMyPlate respondiendo sugerencias para la cena",
       altWeeklySummary:
         "Resumen semanal de LogMyPlate con mezcla de macros y acceso al Nutricionista de IA",
     },
@@ -173,8 +173,7 @@ export const esDictionary: Dictionary = {
       ],
     },
     premium: {
-      srTitle:
-        "30 días de Premium gratis en el lanzamiento — acceso a nutrición avanzada con IA",
+      srTitle: "30 días de Premium gratis en el lanzamiento — acceso a nutrición avanzada con IA",
       bannerAltLandscape:
         "Oferta de lanzamiento de 30 días gratis en LogMyPlate: 5 escaneos diarios con IA, escaneos extra con anuncios y funciones premium",
       bannerAltPortrait:
@@ -400,7 +399,8 @@ export const esDictionary: Dictionary = {
       "Sesiones activas e historial de autenticación asociados a tu cuenta",
       "Fotos de comidas almacenadas en tu historial",
     ],
-    inAppNote: "La eliminación es inmediata, irreversible y purga toda tu información de nuestros sistemas activos.",
+    inAppNote:
+      "La eliminación es inmediata, irreversible y purga toda tu información de nuestros sistemas activos.",
     openAppButton: "Abrir pantalla de eliminación en LogMyPlate",
     webHeading: "¿No tienes la app instalada?",
     webText:

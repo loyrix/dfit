@@ -66,8 +66,7 @@ export const ptBrDictionary: Dictionary = {
   launchOfferModal: {
     badge: "Oferta Especial de Lançamento",
     title: "Experimente o LogMyPlate Premium Grátis",
-    subtitle:
-      "Novos usuários recebem 30 dias de acesso ilimitado a todos os recursos avançados.",
+    subtitle: "Novos usuários recebem 30 dias de acesso ilimitado a todos os recursos avançados.",
     feature1: "Registros fotográficos ilimitados de refeições com IA",
     feature2: "Detecção e detalhamento completo de macronutrientes e micronutrientes",
     feature3: "Consultas ilimitadas com o Nutricionista por IA",
@@ -138,7 +137,8 @@ export const ptBrDictionary: Dictionary = {
         "Converse diretamente com o assistente nutricional sobre o que você comeu ao longo do dia ou da semana:",
       bullet1: "Descubra se sua meta diária de proteínas foi alcançada de forma equilibrada.",
       bullet2: "Identifique padrões que causam picos de fome ou excessos no período noturno.",
-      bullet3: "Receba ideias práticas de substituições saudáveis baseadas nos alimentos que você já consome.",
+      bullet3:
+        "Receba ideias práticas de substituições saudáveis baseadas nos alimentos que você já consome.",
       altChat: "Conversa em tempo real com o assistente nutricional de IA",
       altWeeklySummary: "Resumo e análise semanal do padrão alimentar",
     },

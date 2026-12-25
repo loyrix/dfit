@@ -11,12 +11,7 @@ export const jaGuides: Guide[] = [
     category: "AIトラッカー",
     readTime: "読了目安 5分",
     accent: "#efbd44",
-    keywords: [
-      "AI カロリートラッカー",
-      "写真 カロリー計算",
-      "食事記録 アプリ",
-      "LogMyPlate",
-    ],
+    keywords: ["AI カロリートラッカー", "写真 カロリー計算", "食事記録 アプリ", "LogMyPlate"],
     sections: [
       {
         heading: "なぜ家庭料理や手料理は記録が続けにくいのか",
@@ -63,12 +58,7 @@ export const jaGuides: Guide[] = [
     category: "料理別ガイド",
     readTime: "読了目安 6分",
     accent: "#ef8e44",
-    keywords: [
-      "定食 カロリー",
-      "ワンプレート 栄養計算",
-      "食事管理 コツ",
-      "AI食事写真",
-    ],
+    keywords: ["定食 カロリー", "ワンプレート 栄養計算", "食事管理 コツ", "AI食事写真"],
     sections: [
       {
         heading: "盛り合わせ料理のカロリー計算が難しい理由",
@@ -198,12 +188,7 @@ export const jaGuides: Guide[] = [
     category: "撮影テクニック",
     readTime: "読了目安 4分",
     accent: "#0284c7",
-    keywords: [
-      "食事写真 撮り方",
-      "AI認識 精度アップ",
-      "料理 撮影 コツ",
-      "LogMyPlate スキャン",
-    ],
+    keywords: ["食事写真 撮り方", "AI認識 精度アップ", "料理 撮影 コツ", "LogMyPlate スキャン"],
     sections: [
       {
         heading: "1. 斜め45度〜真上からお皿全体を写す",
@@ -242,12 +227,7 @@ export const jaGuides: Guide[] = [
     category: "ダイエット・健康",
     readTime: "読了目安 6分",
     accent: "#e11d48",
-    keywords: [
-      "アンダーカロリー 作り方",
-      "健康的な減量",
-      "PFCバランス ダイエット",
-      "カロリー収支",
-    ],
+    keywords: ["アンダーカロリー 作り方", "健康的な減量", "PFCバランス ダイエット", "カロリー収支"],
     sections: [
       {
         heading: "減量の絶対原則：エネルギー収支",
@@ -282,12 +262,7 @@ export const jaGuides: Guide[] = [
     category: "料理別ガイド",
     readTime: "読了目安 5分",
     accent: "#10b981",
-    keywords: [
-      "自炊 カロリー管理",
-      "調理油 カロリー",
-      "手料理 栄養バランス",
-      "ヘルシー自炊",
-    ],
+    keywords: ["自炊 カロリー管理", "調理油 カロリー", "手料理 栄養バランス", "ヘルシー自炊"],
     sections: [
       {
         heading: "自炊料理における「見えないカロリー」",
@@ -306,8 +281,7 @@ export const jaGuides: Guide[] = [
     faqs: [
       {
         question: "作り置きしたおかずはどう記録すればいいですか？",
-        answer:
-          "保存容器からお皿に取り分けた状態で1枚撮影するのが一番シンプルで正確です。",
+        answer: "保存容器からお皿に取り分けた状態で1枚撮影するのが一番シンプルで正確です。",
       },
     ],
   },
@@ -360,12 +334,7 @@ export const jaGuides: Guide[] = [
     category: "AIトラッカー",
     readTime: "読了目安 5分",
     accent: "#8b5cf6",
-    keywords: [
-      "食品成分表 誤差",
-      "カロリー表示 仕組み",
-      "AI推計 正確性",
-      "食事管理 考え方",
-    ],
+    keywords: ["食品成分表 誤差", "カロリー表示 仕組み", "AI推計 正確性", "食事管理 考え方"],
     sections: [
       {
         heading: "食品成分表の「意外な真実」",
@@ -432,12 +401,7 @@ export const jaGuides: Guide[] = [
     category: "料理別ガイド",
     readTime: "読了目安 5分",
     accent: "#d97706",
-    keywords: [
-      "外食 カロリー",
-      "屋台料理 記録",
-      "揚げ物 カロリー計算",
-      "食事管理 テクニック",
-    ],
+    keywords: ["外食 カロリー", "屋台料理 記録", "揚げ物 カロリー計算", "食事管理 テクニック"],
     sections: [
       {
         heading: "美味しいローカル料理の構造を分解する",
@@ -471,12 +435,7 @@ export const jaGuides: Guide[] = [
     category: "ダイエット・健康",
     readTime: "読了目安 6分",
     accent: "#059669",
-    keywords: [
-      "目標カロリー 計算",
-      "基礎代謝 TDEE",
-      "BMI 適正体重",
-      "健康目標 設定",
-    ],
+    keywords: ["目標カロリー 計算", "基礎代謝 TDEE", "BMI 適正体重", "健康目標 設定"],
     sections: [
       {
         heading: "1. 基礎代謝（BMR）と1日の総消費エネルギー（TDEE）",
@@ -510,12 +469,7 @@ export const jaGuides: Guide[] = [
     category: "習慣化・記録法",
     readTime: "読了目安 4分",
     accent: "#0ea5e9",
-    keywords: [
-      "忙しい人 ダイエット",
-      "仕事 食事管理",
-      "コンビニ 健康管理",
-      "時短 食事記録",
-    ],
+    keywords: ["忙しい人 ダイエット", "仕事 食事管理", "コンビニ 健康管理", "時短 食事記録"],
     sections: [
       {
         heading: "忙しい人ほど記録の自動化が必要",
@@ -642,12 +596,7 @@ export const jaGuides: Guide[] = [
     category: "料理別ガイド",
     readTime: "読了目安 5分",
     accent: "#f97316",
-    keywords: [
-      "外食 カロリー計算",
-      "居酒屋 ダイエット",
-      "会食 食事管理",
-      "リセット法",
-    ],
+    keywords: ["外食 カロリー計算", "居酒屋 ダイエット", "会食 食事管理", "リセット法"],
     sections: [
       {
         heading: "外食を恐れる必要はない",
@@ -675,12 +624,7 @@ export const jaGuides: Guide[] = [
     category: "筋トレ・フィットネス",
     readTime: "読了目安 6分",
     accent: "#3b82f6",
-    keywords: [
-      "筋トレ 食事管理",
-      "筋肉増量 カロリー",
-      "減量期 PFC",
-      "プロテイン タイミング",
-    ],
+    keywords: ["筋トレ 食事管理", "筋肉増量 カロリー", "減量期 PFC", "プロテイン タイミング"],
     sections: [
       {
         heading: "トレーニングと食事は車の両輪",

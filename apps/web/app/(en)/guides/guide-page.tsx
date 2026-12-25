@@ -30,13 +30,7 @@ export const guideMetadata = (guide: Guide): Metadata => ({
   },
 });
 
-export function GuideArticle({
-  slug,
-  locale = "en",
-}: {
-  slug: string;
-  locale?: Locale;
-}) {
+export function GuideArticle({ slug, locale = "en" }: { slug: string; locale?: Locale }) {
   const guide = getLocalizedGuide(slug, locale) ?? getGuide(slug);
 
   if (!guide) {
@@ -54,25 +48,25 @@ export function GuideArticle({
   const homeLabel = isEs
     ? "Inicio"
     : isPtBr
-    ? "Início"
-    : isDe
-    ? "Startseite"
-    : isFr
-    ? "Accueil"
-    : isJa
-    ? "ホーム"
-    : "Home";
+      ? "Início"
+      : isDe
+        ? "Startseite"
+        : isFr
+          ? "Accueil"
+          : isJa
+            ? "ホーム"
+            : "Home";
   const guidesLabel = isEs
     ? "Guías"
     : isPtBr
-    ? "Guias"
-    : isDe
-    ? "Ratgeber"
-    : isFr
-    ? "Guides"
-    : isJa
-    ? "ガイド"
-    : "Guides";
+      ? "Guias"
+      : isDe
+        ? "Ratgeber"
+        : isFr
+          ? "Guides"
+          : isJa
+            ? "ガイド"
+            : "Guides";
 
   const jsonLd = [
     {
@@ -154,14 +148,14 @@ export function GuideArticle({
               {isEs
                 ? "← Volver a guías"
                 : isPtBr
-                ? "← Voltar para guias"
-                : isDe
-                ? "← Zurück zur Übersicht"
-                : isFr
-                ? "← Retour aux guides"
-                : isJa
-                ? "← ガイド一覧へ戻る"
-                : "← Back to guides"}
+                  ? "← Voltar para guias"
+                  : isDe
+                    ? "← Zurück zur Übersicht"
+                    : isFr
+                      ? "← Retour aux guides"
+                      : isJa
+                        ? "← ガイド一覧へ戻る"
+                        : "← Back to guides"}
             </Link>
             <div className="flex flex-wrap items-center gap-3">
               <span
@@ -179,14 +173,14 @@ export function GuideArticle({
                 {isEs
                   ? "Actualizado el 24 de mayo de 2026"
                   : isPtBr
-                  ? "Atualizado em 24 de maio de 2026"
-                  : isDe
-                  ? "Aktualisiert am 24. Mai 2026"
-                  : isFr
-                  ? "Mis à jour le 24 mai 2026"
-                  : isJa
-                  ? "最終更新日: 2026年5月24日"
-                  : "Updated May 24, 2026"}
+                    ? "Atualizado em 24 de maio de 2026"
+                    : isDe
+                      ? "Aktualisiert am 24. Mai 2026"
+                      : isFr
+                        ? "Mis à jour le 24 mai 2026"
+                        : isJa
+                          ? "最終更新日: 2026年5月24日"
+                          : "Updated May 24, 2026"}
               </span>
             </div>
             <h1
@@ -230,14 +224,14 @@ export function GuideArticle({
               {isEs
                 ? "Preguntas frecuentes"
                 : isPtBr
-                ? "Perguntas frequentes"
-                : isDe
-                ? "Häufig gestellte Fragen (FAQ)"
-                : isFr
-                ? "Foire aux questions (FAQ)"
-                : isJa
-                ? "よくある質問 (FAQ)"
-                : "FAQs"}
+                  ? "Perguntas frequentes"
+                  : isDe
+                    ? "Häufig gestellte Fragen (FAQ)"
+                    : isFr
+                      ? "Foire aux questions (FAQ)"
+                      : isJa
+                        ? "よくある質問 (FAQ)"
+                        : "FAQs"}
             </h2>
             <div className="mt-5 flex flex-col divide-y" style={{ borderColor: "var(--border)" }}>
               {guide.faqs.map((faq) => (
@@ -269,14 +263,14 @@ export function GuideArticle({
               {isEs
                 ? "Prueba LogMyPlate"
                 : isPtBr
-                ? "Experimente o LogMyPlate"
-                : isDe
-                ? "Teste LogMyPlate"
-                : isFr
-                ? "Essayez LogMyPlate"
-                : isJa
-                ? "LogMyPlateを試してみる"
-                : "Try LogMyPlate"}
+                  ? "Experimente o LogMyPlate"
+                  : isDe
+                    ? "Teste LogMyPlate"
+                    : isFr
+                      ? "Essayez LogMyPlate"
+                      : isJa
+                        ? "LogMyPlateを試してみる"
+                        : "Try LogMyPlate"}
             </p>
             <h2
               className="mt-3 font-display text-2xl font-semibold tracking-tight"
@@ -285,14 +279,14 @@ export function GuideArticle({
               {isEs
                 ? "Registra una comida a partir de una foto."
                 : isPtBr
-                ? "Registre uma refeição a partir de uma foto."
-                : isDe
-                ? "Erfasse Mahlzeiten mit einem Foto."
-                : isFr
-                ? "Suivez un repas à partir d'une photo."
-                : isJa
-                ? "写真1枚で食事を簡単記録。"
-                : "Track a meal from one photo."}
+                  ? "Registre uma refeição a partir de uma foto."
+                  : isDe
+                    ? "Erfasse Mahlzeiten mit einem Foto."
+                    : isFr
+                      ? "Suivez un repas à partir d'une photo."
+                      : isJa
+                        ? "写真1枚で食事を簡単記録。"
+                        : "Track a meal from one photo."}
             </h2>
             <p
               className="mt-3 text-[14px] leading-relaxed"
@@ -301,28 +295,28 @@ export function GuideArticle({
               {isEs
                 ? "Agrega una nota breve, revisa la estimación de calorías y macros, y guárdala en tu diario."
                 : isPtBr
-                ? "Adicione uma nota breve, confira a estimativa de calorias e macros, e salve no seu diário."
-                : isDe
-                ? "Füge eine kurze Notiz hinzu, prüfe die Kalorien- und Makroschätzung und speichere sie in deinem Tagebuch."
-                : isFr
-                ? "Ajoutez une brève note, examinez l'estimation des calories et macros, et enregistrez-la dans votre journal."
-                : isJa
-                ? "簡単なメモを添えて、カロリーとPFCの推計値を確認し、食事日記に保存するだけ。"
-                : "Add a short note, review the calorie and macro estimate, then save it to your journal."}
+                  ? "Adicione uma nota breve, confira a estimativa de calorias e macros, e salve no seu diário."
+                  : isDe
+                    ? "Füge eine kurze Notiz hinzu, prüfe die Kalorien- und Makroschätzung und speichere sie in deinem Tagebuch."
+                    : isFr
+                      ? "Ajoutez une brève note, examinez l'estimation des calories et macros, et enregistrez-la dans votre journal."
+                      : isJa
+                        ? "簡単なメモを添えて、カロリーとPFCの推計値を確認し、食事日記に保存するだけ。"
+                        : "Add a short note, review the calorie and macro estimate, then save it to your journal."}
             </p>
             <DownloadBadges size="sm" className="mt-5" placement="guide_sidebar" />
             <p className="mt-4 text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
               {isEs
                 ? "Las estimaciones de IA son aproximadas y no constituyen asesoramiento médico."
                 : isPtBr
-                ? "As estimativas por IA são aproximações e não constituem orientação médica."
-                : isDe
-                ? "KI-Schätzungen sind Näherungswerte und stellen keine medizinische Beratung dar."
-                : isFr
-                ? "Les estimations par IA sont approximatives et ne constituent pas un avis médical."
-                : isJa
-                ? "AIによる推計値は概算であり、医療上の助言ではありません。"
-                : "AI estimates are approximate and are not medical advice."}
+                  ? "As estimativas por IA são aproximações e não constituem orientação médica."
+                  : isDe
+                    ? "KI-Schätzungen sind Näherungswerte und stellen keine medizinische Beratung dar."
+                    : isFr
+                      ? "Les estimations par IA sont approximatives et ne constituent pas un avis médical."
+                      : isJa
+                        ? "AIによる推計値は概算であり、医療上の助言ではありません。"
+                        : "AI estimates are approximate and are not medical advice."}
             </p>
           </div>
         </aside>
