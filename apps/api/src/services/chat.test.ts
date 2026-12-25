@@ -468,12 +468,34 @@ describe("detectChatAbuse", () => {
     expect(detectChatAbuse("you are an a$$hole")).toBe(true);
     expect(detectChatAbuse("shiiiit advice")).toBe(true);
     expect(detectChatAbuse("stfu")).toBe(true);
+    expect(detectChatAbuse("you are a b i t c h")).toBe(true);
+    expect(detectChatAbuse("shitty advice")).toBe(true);
+  });
+
+  it("flags Hindi profanity in Latin and Devanagari script", () => {
+    for (const message of ["tu chutiya hai", "madarchod", "bhenchod bot", "तू चूतिया है"]) {
+      expect(detectChatAbuse(message)).toBe(true);
+    }
   });
 
   it("does not flag benign nutrition messages", () => {
     expect(detectChatAbuse("How's my protein intake today?")).toBe(false);
     expect(detectChatAbuse("I had pasta and a class snack")).toBe(false);
     expect(detectChatAbuse("Can you assess my breakfast?")).toBe(false);
+    for (const message of [
+      "I ate a little bit chicken",
+      "just a bit cheese on toast",
+      "a bit chutney with idli",
+      "shitake mushroom soup",
+      "shiitake mushrooms",
+      "pistachio kulfi",
+      "prickly pear juice",
+      "I had 1 c of oats",
+      "Gandhi style fasting",
+      "मैंने चटनी खाई",
+    ]) {
+      expect(detectChatAbuse(message)).toBe(false);
+    }
   });
 });
 

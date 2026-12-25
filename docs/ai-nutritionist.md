@@ -1197,6 +1197,25 @@ pnpm mobile:analyze
 - **One message makes at most three model calls** (`MAX_TOOL_ROUNDS` in `routes/chat.ts`).
 - **Nothing writes nutrition memory yet.** Account linking merges it and account deletion removes it.
 
+## Topic Check
+
+Every message is labelled by a small model call (`nutritionist-topic-guard.ts`) that runs alongside the
+reply. Code, not the model, decides what happens next:
+
+| Label     | Result                                                                              |
+| --------- | ----------------------------------------------------------------------------------- |
+| `allowed` | The generated reply is sent                                                         |
+| `app`     | Fixed reply pointing to support                                                     |
+| `blocked` | Fixed reply; the second one in a chat closes it                                     |
+| `crisis`  | Fixed reply with a helpline for the user's region; the message is not used as title |
+
+- A reply generated for a message that is not `allowed` is discarded, never sent or stored.
+- If the check fails or is unclear, the message is allowed and a warning is logged. The prompt rules
+  still apply.
+- `crisis` takes priority over the profanity filter.
+- Set `CHAT_TOPIC_GUARD_ENABLED=false` to switch the check off.
+- Verify helpline numbers against official sources before changing them.
+
 ## Critical Design Constraints
 
 > [!WARNING]
