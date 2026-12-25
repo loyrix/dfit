@@ -208,7 +208,10 @@ export const assembleNutritionistContext = async (
   const effectiveTimezone = timezone || "Asia/Kolkata";
   const today = localDateForTimezone(now, effectiveTimezone);
   const sevenDaysAgo = addIsoDays(today, -7);
-  const thirtyDaysAgo = addIsoDays(today, -29);
+  // Trends cover the 30 completed days before today: a part-logged today would
+  // understate averages and target adherence.
+  const trendsFrom = addIsoDays(today, -30);
+  const trendsTo = addIsoDays(today, -1);
 
   const [todayMeals, weekSummary, mealDates, memory, trends, frequentFoods, focusMeal] =
     await Promise.all([
@@ -217,8 +220,8 @@ export const assembleNutritionistContext = async (
       repository.listMealDates(),
       repository.getUserNutritionMemory(),
       repository.getNutritionTrends({
-        fromDate: thirtyDaysAgo,
-        toDate: today,
+        fromDate: trendsFrom,
+        toDate: trendsTo,
         dailyCalorieTarget: healthTarget?.dailyCalorieTarget,
       }),
       repository.getFrequentFoods({ days: 30, limit: 12, now }),

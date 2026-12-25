@@ -63,6 +63,7 @@ import {
 } from "../services/nutritionist-dates.js";
 import {
   buildNutritionTrendsFromBuckets,
+  mergeNutritionMemory,
   sanitizeMemoryList,
   type DailyMealTypeBucket,
 } from "../services/nutritionist-analytics.js";
@@ -1428,6 +1429,15 @@ export class InMemoryStore implements AppRepository {
   }
 
   private mergeProfiles(sourceProfileId: string, targetProfileId: string): void {
+    const sourceMemory = this.nutritionMemory.get(sourceProfileId);
+    if (sourceMemory) {
+      const targetMemory = this.nutritionMemory.get(targetProfileId);
+      this.nutritionMemory.set(targetProfileId, {
+        ...(targetMemory ? mergeNutritionMemory(targetMemory, sourceMemory) : sourceMemory),
+        updatedAt: new Date().toISOString(),
+      });
+      this.nutritionMemory.delete(sourceProfileId);
+    }
     for (const [mealId, profileId] of this.mealProfiles) {
       if (profileId === sourceProfileId) this.mealProfiles.set(mealId, targetProfileId);
     }

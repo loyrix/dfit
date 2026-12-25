@@ -2,14 +2,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const MAX_NUTRITIONIST_RANGE_DAYS = 90;
 
-export type DateRangePreset =
-  | "today"
-  | "yesterday"
-  | "this_week"
-  | "last_week"
-  | "last_7_days"
-  | "last_30_days"
-  | "this_month";
+const MAX_DAYS_AGO = 3_650;
+
+export const DATE_RANGE_PRESETS = [
+  "today",
+  "yesterday",
+  "this_week",
+  "last_week",
+  "last_7_days",
+  "last_30_days",
+  "last_90_days",
+  "this_month",
+  "last_month",
+] as const;
+
+export type DateRangePreset = (typeof DATE_RANGE_PRESETS)[number];
 
 export type ResolveDateRangeInput = {
   preset?: DateRangePreset;
@@ -208,6 +215,19 @@ export const resolveNutritionistDateRange = (
         fromDate = `${today.slice(0, 7)}-01`;
         toDate = today;
         break;
+      case "last_90_days":
+        fromDate = addIsoDays(today, -89);
+        toDate = today;
+        break;
+      case "last_month":
+        toDate = addIsoDays(`${today.slice(0, 7)}-01`, -1);
+        fromDate = `${toDate.slice(0, 7)}-01`;
+        break;
+      default:
+        // The preset comes from model output, so the type alone proves nothing.
+        throw new NutritionistDateRangeError(
+          `Unknown preset. Use one of: ${DATE_RANGE_PRESETS.join(", ")}.`,
+        );
     }
   } else if (input.daysAgoStart !== undefined || input.daysAgoEnd !== undefined) {
     const startOffset = input.daysAgoStart ?? input.daysAgoEnd!;
@@ -216,10 +236,12 @@ export const resolveNutritionistDateRange = (
       !Number.isInteger(startOffset) ||
       !Number.isInteger(endOffset) ||
       startOffset < 0 ||
-      endOffset < 0
+      endOffset < 0 ||
+      startOffset > MAX_DAYS_AGO ||
+      endOffset > MAX_DAYS_AGO
     ) {
       throw new NutritionistDateRangeError(
-        "daysAgoStart and daysAgoEnd must be non-negative integers.",
+        `daysAgoStart and daysAgoEnd must be whole numbers from 0 to ${MAX_DAYS_AGO}.`,
       );
     }
     const olderOffset = Math.max(startOffset, endOffset);

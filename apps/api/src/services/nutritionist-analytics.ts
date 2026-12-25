@@ -18,7 +18,10 @@ export type DailyMealTypeBucket = {
 const MAX_MEMORY_ENTRIES = 20;
 const MAX_MEMORY_ENTRY_LENGTH = 120;
 
-export const sanitizeMemoryList = (values: readonly string[] | undefined): string[] => {
+export const sanitizeMemoryList = (
+  values: readonly string[] | undefined,
+  maxEntries = MAX_MEMORY_ENTRIES,
+): string[] => {
   if (!values) return [];
   const seen = new Set<string>();
   const cleaned: string[] = [];
@@ -29,9 +32,26 @@ export const sanitizeMemoryList = (values: readonly string[] | undefined): strin
     if (seen.has(key)) continue;
     seen.add(key);
     cleaned.push(trimmed);
-    if (cleaned.length >= MAX_MEMORY_ENTRIES) break;
+    if (cleaned.length >= maxEntries) break;
   }
   return cleaned;
+};
+
+/**
+ * Combines an anonymous profile's memory with the account it is linked to.
+ * Uncapped on purpose: dropping an allergy to fit the entry limit is unsafe.
+ */
+export const mergeNutritionMemory = (
+  target: UserNutritionMemory,
+  source: UserNutritionMemory,
+): Omit<UserNutritionMemory, "updatedAt"> => {
+  const union = (a: string[], b: string[]) => sanitizeMemoryList([...a, ...b], Infinity);
+  return {
+    dietaryPreferences: union(target.dietaryPreferences, source.dietaryPreferences),
+    allergies: union(target.allergies, source.allergies),
+    dislikedFoods: union(target.dislikedFoods, source.dislikedFoods),
+    coachingNotes: union(target.coachingNotes, source.coachingNotes),
+  };
 };
 
 export const hasNutritionMemory = (memory: UserNutritionMemory | undefined): boolean =>

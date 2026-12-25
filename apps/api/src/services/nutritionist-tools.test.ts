@@ -8,7 +8,7 @@ import {
   type ChatGenerateResult,
 } from "./chat-ai-provider.js";
 import { localDateForTimezone } from "./nutritionist-dates.js";
-import { executeNutritionistTool } from "./nutritionist-tools.js";
+import { NUTRITIONIST_READ_TOOLS, executeNutritionistTool } from "./nutritionist-tools.js";
 
 const testHeaders = {
   "x-logmyplate-platform": "ios",
@@ -152,7 +152,127 @@ describe("executeNutritionistTool", () => {
   });
 });
 
+describe("nutritionist tool arguments and result honesty", () => {
+  const now = new Date("2026-06-16T10:00:00.000Z");
+  const run = (repository: InMemoryStore, name: string, args: Record<string, unknown>) =>
+    executeNutritionistTool({
+      name,
+      args,
+      repository,
+      timezone: "Asia/Kolkata",
+      dailyCalorieTarget: 2000,
+      now,
+    });
+  const logMeal = (repository: InMemoryStore, date: string, calories = 2000) =>
+    repository.createMeal(
+      sampleMeal({
+        mealType: "lunch",
+        title: "Biryani",
+        loggedAt: `${date}T06:00:00.000Z`,
+        displayName: "Biryani",
+        calories,
+        proteinG: 40,
+      }),
+    );
+
+  it("never declares an object schema with empty properties", () => {
+    for (const tool of NUTRITIONIST_READ_TOOLS) {
+      if (tool.parameters) {
+        expect(Object.keys(tool.parameters.properties ?? {}).length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("returns a correctable error for bad arguments and accepts offsets sent as text", async () => {
+    const repository = new InMemoryStore();
+    for (const args of [
+      { preset: "last_year" },
+      { daysAgoStart: 999_999_999 },
+      { daysAgoStart: "three" },
+      { daysAgoStart: 1.5 },
+    ]) {
+      const result = await run(repository, "get_nutrition_summary", args);
+      expect(typeof result.error).toBe("string");
+    }
+    const asText = await run(repository, "get_nutrition_summary", { daysAgoStart: "3" });
+    expect(asText.fromDate).toBe("2026-06-13");
+  });
+
+  it("flags a cut-off list only when more meals exist", async () => {
+    const repository = new InMemoryStore();
+    for (const day of ["12", "13", "14"]) await logMeal(repository, `2026-06-${day}`);
+
+    for (const [name, extra] of [
+      ["get_meals_by_date_range", { preset: "last_7_days" }],
+      ["search_food_history", { query: "biryani" }],
+    ] as const) {
+      expect(await run(repository, name, { ...extra, limit: 2 })).toMatchObject({
+        count: 2,
+        hasMore: true,
+      });
+      expect(await run(repository, name, { ...extra, limit: 3 })).toMatchObject({
+        count: 3,
+        hasMore: false,
+      });
+    }
+  });
+
+  it("searches 90 days by default", async () => {
+    const repository = new InMemoryStore();
+    await logMeal(repository, "2026-04-10");
+    const result = await run(repository, "search_food_history", { query: "biryani" });
+    expect(result.count).toBe(1);
+  });
+
+  it("keeps a part-logged today out of multi-day trends but not out of the breakdown", async () => {
+    const repository = new InMemoryStore();
+    await logMeal(repository, "2026-06-14");
+    await logMeal(repository, "2026-06-15");
+    await logMeal(repository, "2026-06-16", 300);
+
+    const week = await run(repository, "get_nutrition_summary", { preset: "last_7_days" });
+    expect(week.trendsExcludeToday).toBe(true);
+    expect(week.trends).toMatchObject({
+      activeDays: 2,
+      calorieTargetAdherencePct: 100,
+      averagesPerTrackedDay: { calories: 2000 },
+    });
+    expect(week.dailyBreakdown).toHaveLength(3);
+
+    const today = await run(repository, "get_nutrition_summary", { preset: "today" });
+    expect(today.trendsExcludeToday).toBe(false);
+    expect(today.trends).toMatchObject({ activeDays: 1 });
+  });
+});
+
 describe("Nutritionist chat route tool-calling loop", () => {
+  it("still replies when the model asks for an unknown date preset", async () => {
+    const repository = new InMemoryStore();
+    await makePremium(repository);
+    const provider = new ScriptedToolAiProvider([
+      {
+        content: "",
+        functionCalls: [{ name: "get_nutrition_summary", args: { preset: "last_year" } }],
+        latencyMs: 10,
+      },
+      { content: "Recovered.", latencyMs: 10 },
+    ]);
+    const app = await buildApp({ repository, chatAiProvider: provider });
+    const sessionRes = await app.inject({
+      method: "POST",
+      url: "/v1/chat/nutritionist/session",
+      headers: testHeaders,
+    });
+    const msgRes = await app.inject({
+      method: "POST",
+      url: "/v1/chat/nutritionist/message",
+      headers: testHeaders,
+      payload: { sessionId: sessionRes.json().sessionId, message: "How was last year?" },
+    });
+    expect(msgRes.statusCode).toBe(200);
+    expect(msgRes.json().reply.content).toBe("Recovered.");
+  });
+
   it("executes read-only tools, preserves thoughtSignature, keeps tool turns ephemeral, and sums telemetry", async () => {
     const repository = new InMemoryStore();
     await makePremium(repository);
@@ -298,7 +418,6 @@ describe("Nutritionist chat route tool-calling loop", () => {
     const provider = new ScriptedToolAiProvider([
       toolCallStep,
       toolCallStep,
-      toolCallStep,
       { content: "Final synthesized answer.", latencyMs: 15, finishReason: "STOP" },
     ]);
 
@@ -320,11 +439,10 @@ describe("Nutritionist chat route tool-calling loop", () => {
 
     expect(msgRes.statusCode).toBe(200);
     expect(JSON.parse(msgRes.body).reply.content).toBe("Final synthesized answer.");
-    expect(provider.calls).toHaveLength(4);
+    expect(provider.calls).toHaveLength(3);
     expect(provider.calls[0]!.toolMode).toBe("AUTO");
     expect(provider.calls[1]!.toolMode).toBe("AUTO");
-    expect(provider.calls[2]!.toolMode).toBe("AUTO");
-    expect(provider.calls[3]!.toolMode).toBe("NONE");
+    expect(provider.calls[2]!.toolMode).toBe("NONE");
   });
 
   it("rolls back turnCount cleanly if final synthesis fails after a tool round", async () => {

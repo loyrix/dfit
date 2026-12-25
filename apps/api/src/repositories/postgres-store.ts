@@ -75,6 +75,7 @@ import {
 } from "../services/nutritionist-dates.js";
 import {
   buildNutritionTrendsFromBuckets,
+  mergeNutritionMemory,
   sanitizeMemoryList,
   type DailyMealTypeBucket,
 } from "../services/nutritionist-analytics.js";
@@ -4342,6 +4343,53 @@ export class PostgresStore implements AppRepository {
     });
   }
 
+  private async mergeUserNutritionMemory(
+    tx: SqlExecutor,
+    sourceProfileId: string,
+    targetProfileId: string,
+  ): Promise<void> {
+    const rows = await tx<(UserNutritionMemory & { profileId: string })[]>`
+      select
+        profile_id::text as "profileId",
+        dietary_preferences as "dietaryPreferences",
+        allergies,
+        disliked_foods as "dislikedFoods",
+        coaching_notes as "coachingNotes"
+      from user_nutrition_memory
+      where profile_id in (${sourceProfileId}, ${targetProfileId})
+      order by profile_id
+      for update
+    `;
+    const source = rows.find((row) => row.profileId === sourceProfileId);
+    if (!source) return;
+    const target = rows.find((row) => row.profileId === targetProfileId);
+
+    if (!target) {
+      await tx`
+        update user_nutrition_memory
+        set profile_id = ${targetProfileId}, updated_at = now()
+        where profile_id = ${sourceProfileId}
+      `;
+      return;
+    }
+
+    const merged = mergeNutritionMemory(target, source);
+    await tx`
+      update user_nutrition_memory
+      set
+        dietary_preferences = ${merged.dietaryPreferences},
+        allergies = ${merged.allergies},
+        disliked_foods = ${merged.dislikedFoods},
+        coaching_notes = ${merged.coachingNotes},
+        updated_at = now()
+      where profile_id = ${targetProfileId}
+    `;
+    await tx`
+      delete from user_nutrition_memory
+      where profile_id = ${sourceProfileId}
+    `;
+  }
+
   private async mergeProfiles(
     sourceProfileId: string,
     targetProfileId: string,
@@ -4494,6 +4542,8 @@ export class PostgresStore implements AppRepository {
         set profile_id = ${targetProfileId}, last_seen_at = now()
         where profile_id = ${sourceProfileId}
       `;
+
+      await this.mergeUserNutritionMemory(tx, sourceProfileId, targetProfileId);
 
       await tx`
         insert into identity_link_events (profile_id, from_auth_method, to_auth_method, meals_count)

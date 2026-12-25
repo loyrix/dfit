@@ -43,7 +43,8 @@ import {
 } from "../services/nutritionist-moderation.js";
 import { createRouteTimer } from "./route-timing.js";
 
-const MAX_TOOL_ROUNDS = 3;
+// Each round is another paid model call carrying the full prompt.
+const MAX_TOOL_ROUNDS = 2;
 const TURN_TIMEOUT_BUDGET_MS = 30_000;
 
 // Builds a short, human-readable heading for a chat session from the first

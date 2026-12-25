@@ -166,6 +166,32 @@ describe("Nutritionist repository analytics, search, memory, and timezone parity
   });
 });
 
+describe("nutrition memory when an anonymous profile links to an account", () => {
+  it("moves memory across and merges it without losing allergies", async () => {
+    const repository = new InMemoryStore();
+    const { id } = await repository.getProfile();
+    const { mergeProfiles } = repository as unknown as {
+      mergeProfiles: (source: string, target: string) => void;
+    };
+    const allergies = Array.from({ length: 20 }, (_, index) => `Allergy ${index}`);
+
+    await repository.upsertUserNutritionMemory({ allergies });
+    mergeProfiles.call(repository, id, "linked_account");
+    expect((await repository.getUserNutritionMemory()).allergies).toEqual([]);
+
+    await repository.upsertUserNutritionMemory({
+      allergies: ["Peanuts", "allergy 0"],
+      dietaryPreferences: ["Vegan"],
+    });
+    mergeProfiles.call(repository, "linked_account", id);
+
+    const merged = await repository.getUserNutritionMemory();
+    expect(merged.allergies).toHaveLength(21);
+    expect(merged.allergies).toContain("Peanuts");
+    expect(merged.dietaryPreferences).toEqual(["Vegan"]);
+  });
+});
+
 describe("Smart session context, welcome, prompts, and system prompt", () => {
   it("assembles smart context with streak, 14-day lookup, trends, frequent foods, and memory", async () => {
     const repository = new InMemoryStore();
@@ -191,6 +217,16 @@ describe("Smart session context, welcome, prompts, and system prompt", () => {
       allergies: ["Peanuts"],
     });
 
+    await repository.createMeal(
+      sampleMeal({
+        mealType: "lunch",
+        title: "Rajma Chawal",
+        loggedAt: "2026-06-13T08:00:00.000Z",
+        displayName: "Rajma",
+        calories: 610,
+        proteinG: 23,
+      }),
+    );
     await repository.createMeal(
       sampleMeal({
         mealType: "lunch",
@@ -245,18 +281,42 @@ describe("Smart session context, welcome, prompts, and system prompt", () => {
     expect(context.today.mealsLogged).toBe(2);
     expect(context.today.remaining?.proteinG).toBeGreaterThan(0);
     expect(context.recentDays).toHaveLength(14);
-    expect(context.streak).toEqual({ currentDays: 3, longestDays: 3 });
+    expect(context.streak).toEqual({ currentDays: 4, longestDays: 4 });
+    // Four days are logged, but today is still in progress and must not count.
     expect(context.trends?.activeDays).toBe(3);
+    expect(context.trends?.toDate).toBe("2026-06-15");
+    expect(context.trends?.averagesPerTrackedDay.calories).toBe(620);
     expect(context.frequentFoods?.[0]?.displayName).toBe("Rajma");
     expect(context.userMemory?.dietaryPreferences).toEqual(["Vegetarian"]);
 
     const welcome = buildNutritionistWelcome(context);
-    expect(welcome).toContain("3-day logging streak");
-    expect(welcome).toContain("tracked days");
+    expect(welcome).toContain("4-day logging streak");
+    expect(welcome).toContain("the 3 days you tracked");
+    // Adherence is 0% here, which must not be quoted at the user.
+    expect(welcome).not.toContain("%");
+    expect(
+      buildNutritionistWelcome({
+        ...context,
+        trends: { ...context.trends!, calorieTargetAdherencePct: 80 },
+      }),
+    ).toContain("80% of the time");
     expect(welcome).not.toMatch(/[*_#`]/);
 
     const prompts = generateSuggestedPrompts(context);
     expect(prompts.some((p) => p.includes("Rajma"))).toBe(true);
+
+    const breakfastPromptFor = (preference: string) =>
+      generateSuggestedPrompts({
+        ...context,
+        frequentFoods: [],
+        today: { ...context.today, mealsLogged: 0 },
+        userMemory: { ...context.userMemory!, dietaryPreferences: [preference] },
+      }).find((prompt) => prompt.endsWith("breakfast"));
+    for (const preference of ["Non-vegetarian", "non veg", "nonveg", "not a vegetarian"]) {
+      expect(breakfastPromptFor(preference)).toBe("Suggest a high-protein Indian breakfast");
+    }
+    expect(breakfastPromptFor("Veg")).toBe("Suggest a high-protein vegetarian breakfast");
+    expect(breakfastPromptFor("Vegan")).toBe("Suggest a high-protein vegan breakfast");
 
     const followUps = generateFollowUpSuggestions("Reply", context);
     expect(followUps.length).toBeLessThanOrEqual(3);

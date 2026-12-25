@@ -1,7 +1,9 @@
 import type { AppRepository } from "../repositories/app-repository.js";
 import type { ChatToolDeclaration } from "./chat-ai-provider.js";
 import {
+  DATE_RANGE_PRESETS,
   NutritionistDateRangeError,
+  addIsoDays,
   localDateForTimezone,
   resolveNutritionistDateRange,
   weekdayForIsoDate,
@@ -20,15 +22,7 @@ export const NUTRITIONIST_READ_TOOLS: ChatToolDeclaration[] = [
         preset: {
           type: "STRING",
           description: "Named relative date window resolved in the user's timezone.",
-          enum: [
-            "today",
-            "yesterday",
-            "this_week",
-            "last_week",
-            "last_7_days",
-            "last_30_days",
-            "this_month",
-          ],
+          enum: [...DATE_RANGE_PRESETS],
         },
         daysAgoStart: {
           type: "INTEGER",
@@ -56,22 +50,14 @@ export const NUTRITIONIST_READ_TOOLS: ChatToolDeclaration[] = [
   {
     name: "get_nutrition_summary",
     description:
-      "Fetch daily calorie/macro totals and trend analytics (averages, target adherence %, weekday vs weekend split, meal-type breakdown) for a local date range.",
+      "Fetch daily calorie/macro totals and trend analytics (averages, target adherence %, weekday vs weekend split, meal-type breakdown) for a local date range. For multi-day ranges that reach today, trends cover completed days only; dailyBreakdown still includes today.",
     parameters: {
       type: "OBJECT",
       properties: {
         preset: {
           type: "STRING",
           description: "Named relative date window resolved in the user's timezone.",
-          enum: [
-            "today",
-            "yesterday",
-            "this_week",
-            "last_week",
-            "last_7_days",
-            "last_30_days",
-            "this_month",
-          ],
+          enum: [...DATE_RANGE_PRESETS],
         },
         daysAgoStart: { type: "INTEGER" },
         daysAgoEnd: { type: "INTEGER" },
@@ -83,7 +69,7 @@ export const NUTRITIONIST_READ_TOOLS: ChatToolDeclaration[] = [
   {
     name: "search_food_history",
     description:
-      "Search the user's logged meal titles and food items by keyword within a bounded local date range (defaults to last_30_days, max 90 days).",
+      "Search the user's logged meal titles and food items by keyword within a bounded local date range (defaults to last_90_days, max 90 days per search). If nothing matches, say which dates were searched rather than that the food was never logged.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -93,15 +79,7 @@ export const NUTRITIONIST_READ_TOOLS: ChatToolDeclaration[] = [
         },
         preset: {
           type: "STRING",
-          enum: [
-            "today",
-            "yesterday",
-            "this_week",
-            "last_week",
-            "last_7_days",
-            "last_30_days",
-            "this_month",
-          ],
+          enum: [...DATE_RANGE_PRESETS],
         },
         daysAgoStart: { type: "INTEGER" },
         daysAgoEnd: { type: "INTEGER" },
@@ -119,10 +97,8 @@ export const NUTRITIONIST_READ_TOOLS: ChatToolDeclaration[] = [
     name: "get_today_meals",
     description:
       "Fetch a live refresh of all meals logged today in the user's timezone (use if the user logged/edited meals mid-session or if chat started from a single focusMealId).",
-    parameters: {
-      type: "OBJECT",
-      properties: {},
-    },
+    // No `parameters`: Gemini can reject an OBJECT schema with empty properties,
+    // and the declarations go out with every chat message.
   },
 ];
 
@@ -131,6 +107,26 @@ const optionalString = (value: unknown): string | undefined =>
 
 const optionalInt = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : undefined;
+
+/**
+ * Day offsets arrive from the model. Accept whole numbers sent as text, and
+ * reject anything else instead of dropping it: a dropped offset would silently
+ * answer about today.
+ */
+const optionalDayOffset = (value: unknown): number | undefined => {
+  if (value === undefined || value === null || value === "") return undefined;
+  const parsed = typeof value === "string" && /^\s*\d+\s*$/.test(value) ? Number(value) : value;
+  if (typeof parsed !== "number" || !Number.isInteger(parsed)) {
+    throw new NutritionistDateRangeError("daysAgoStart and daysAgoEnd must be whole numbers.");
+  }
+  return parsed;
+};
+
+/** Callers fetch one row past `limit`, so a cut-off list is reported as such. */
+const takePage = <T>(rows: T[], limit: number): { page: T[]; hasMore: boolean } => ({
+  page: rows.slice(0, limit),
+  hasMore: rows.length > limit,
+});
 
 const clampInt = (
   value: number | undefined,
@@ -144,8 +140,8 @@ const clampInt = (
 
 const extractRangeInput = (args: Record<string, unknown>): ResolveDateRangeInput => ({
   preset: optionalString(args.preset) as DateRangePreset | undefined,
-  daysAgoStart: optionalInt(args.daysAgoStart),
-  daysAgoEnd: optionalInt(args.daysAgoEnd),
+  daysAgoStart: optionalDayOffset(args.daysAgoStart),
+  daysAgoEnd: optionalDayOffset(args.daysAgoEnd),
   fromDate: optionalString(args.fromDate),
   toDate: optionalString(args.toDate),
 });
@@ -193,23 +189,30 @@ export const executeNutritionistTool = async (
       case "get_meals_by_date_range": {
         const range = resolveNutritionistDateRange(extractRangeInput(input.args), timezone, now);
         const limit = clampInt(optionalInt(input.args.limit), 1, 30, 20);
-        const meals = await input.repository.listMeals({
-          fromDate: range.fromDate,
-          toDate: range.toDate,
+        const { page: meals, hasMore } = takePage(
+          await input.repository.listMeals({
+            fromDate: range.fromDate,
+            toDate: range.toDate,
+            limit: limit + 1,
+          }),
           limit,
-        });
+        );
         return {
           resolvedRange: range.label,
           fromDate: range.fromDate,
           toDate: range.toDate,
           clamped: range.clamped,
           count: meals.length,
+          hasMore,
           meals: meals.map((meal) => compactMeal(meal, timezone)),
         };
       }
 
       case "get_nutrition_summary": {
         const range = resolveNutritionistDateRange(extractRangeInput(input.args), timezone, now);
+        const today = localDateForTimezone(now, timezone);
+        // A part-logged today would drag averages and target adherence down.
+        const excludeToday = range.toDate === today && range.fromDate < today;
         const [dailyBreakdown, trends] = await Promise.all([
           input.repository.summarizeMealsByDate({
             fromDate: range.fromDate,
@@ -217,7 +220,7 @@ export const executeNutritionistTool = async (
           }),
           input.repository.getNutritionTrends({
             fromDate: range.fromDate,
-            toDate: range.toDate,
+            toDate: excludeToday ? addIsoDays(today, -1) : range.toDate,
             dailyCalorieTarget: input.dailyCalorieTarget,
           }),
         ]);
@@ -226,6 +229,7 @@ export const executeNutritionistTool = async (
           fromDate: range.fromDate,
           toDate: range.toDate,
           clamped: range.clamped,
+          trendsExcludeToday: excludeToday,
           trends,
           dailyBreakdown,
         };
@@ -244,17 +248,20 @@ export const executeNutritionistTool = async (
           rawRange.fromDate !== undefined ||
           rawRange.toDate !== undefined;
         const range = resolveNutritionistDateRange(
-          hasAnyDateBound ? rawRange : { preset: "last_30_days" },
+          hasAnyDateBound ? rawRange : { preset: "last_90_days" },
           timezone,
           now,
         );
         const limit = clampInt(optionalInt(input.args.limit), 1, 20, 10);
-        const matches = await input.repository.searchMealHistory({
-          query,
-          fromDate: range.fromDate,
-          toDate: range.toDate,
+        const { page: matches, hasMore } = takePage(
+          await input.repository.searchMealHistory({
+            query,
+            fromDate: range.fromDate,
+            toDate: range.toDate,
+            limit: limit + 1,
+          }),
           limit,
-        });
+        );
         return {
           query,
           resolvedRange: range.label,
@@ -262,6 +269,7 @@ export const executeNutritionistTool = async (
           toDate: range.toDate,
           clamped: range.clamped,
           count: matches.length,
+          hasMore,
           matches: matches.map((meal) => compactMeal(meal, timezone)),
         };
       }

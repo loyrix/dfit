@@ -55,6 +55,13 @@ describe("nutritionist-dates", () => {
       },
     );
 
+    expect(
+      resolveNutritionistDateRange({ preset: "last_month" }, "Asia/Kolkata", fixedNow),
+    ).toMatchObject({ fromDate: "2026-02-01", toDate: "2026-02-28", clamped: false });
+    expect(
+      resolveNutritionistDateRange({ preset: "last_90_days" }, "Asia/Kolkata", fixedNow),
+    ).toMatchObject({ fromDate: "2025-12-04", toDate: "2026-03-03", clamped: false });
+
     const jan1Ist = new Date("2026-01-01T06:00:00.000Z");
     expect(
       resolveNutritionistDateRange({ preset: "last_7_days" }, "Asia/Kolkata", jan1Ist),
@@ -107,6 +114,14 @@ describe("nutritionist-dates", () => {
 
     expect(() =>
       resolveNutritionistDateRange({ daysAgoStart: -1 }, "Asia/Kolkata", fixedNow),
+    ).toThrow(NutritionistDateRangeError);
+
+    expect(() =>
+      resolveNutritionistDateRange({ daysAgoStart: 999_999_999 }, "Asia/Kolkata", fixedNow),
+    ).toThrow(NutritionistDateRangeError);
+
+    expect(() =>
+      resolveNutritionistDateRange({ preset: "last_year" as never }, "Asia/Kolkata", fixedNow),
     ).toThrow(NutritionistDateRangeError);
   });
 

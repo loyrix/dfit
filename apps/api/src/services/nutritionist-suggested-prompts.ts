@@ -1,11 +1,16 @@
 import type { NutritionistContext } from "./nutritionist-context.js";
 
+/** "Non-veg", "not vegetarian" and similar must not read as a vegetarian diet. */
+const NEGATED_DIET = /\b(?:non|not|no)[\s-]*(?:an?\s+)?veg/;
+
 const buildDietQualifiedMealPrompt = (context: NutritionistContext): string => {
-  const prefs = context.userMemory?.dietaryPreferences.map((p) => p.toLowerCase()) ?? [];
-  if (prefs.some((p) => p.includes("vegan"))) {
+  const prefs = (context.userMemory?.dietaryPreferences ?? [])
+    .map((p) => p.toLowerCase())
+    .filter((p) => !NEGATED_DIET.test(p));
+  if (prefs.some((p) => /\bvegan\b/.test(p))) {
     return "Suggest a high-protein vegan breakfast";
   }
-  if (prefs.some((p) => p.includes("vegetarian") || p.includes("veg"))) {
+  if (prefs.some((p) => /\bveg(?:etarian)?\b/.test(p))) {
     return "Suggest a high-protein vegetarian breakfast";
   }
   return "Suggest a high-protein Indian breakfast";

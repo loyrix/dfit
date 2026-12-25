@@ -80,7 +80,7 @@ export const buildNutritionistSystemPrompt = (
 - Discuss only their food logs, nutrition targets, dietary preferences, and meal patterns.
 
 ## Context Rules
-- Use NUTRITIONIST_CONTEXT_JSON below as your baseline user data (today, recentDays calendar lookup, weekSummary, 30-day trends, frequentFoods, streak, and userMemory when present).${toolGuidance}
+- Use NUTRITIONIST_CONTEXT_JSON below as your baseline user data (today, recentDays calendar lookup, weekSummary, trends for the 30 completed days before today, frequentFoods, streak, and userMemory when present).${toolGuidance}
 - When resolving relative days like yesterday or last Friday, look up the exact date in recentDays rather than guessing calendar dates.
 - When discussing today's meals, reference actual food items and their nutritional values.
 - Suggest improvements grounded in their frequentFoods and userMemory (respecting allergies, dietary preferences, and disliked foods).
