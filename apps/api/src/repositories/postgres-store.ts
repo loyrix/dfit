@@ -58,10 +58,26 @@ import type {
   UpsertScanAnalysisCacheInput,
   UpsertSubscriptionEntitlementInput,
   AiChatSettings,
+  UserNutritionMemory,
+  UpsertUserNutritionMemoryInput,
+  NutritionTrendsInput,
+  NutritionTrendsSummary,
+  FrequentFoodsInput,
+  FrequentFoodSummary,
+  SearchMealHistoryInput,
 } from "./app-repository.js";
 import { AccountAuthError } from "./app-repository.js";
 import { buildConfirmedScanLearnedFoodCandidates } from "../services/food-learning.js";
 import { config } from "../config.js";
+import {
+  addIsoDays,
+  localDateForTimezone as localDateForDateAndTimezone,
+} from "../services/nutritionist-dates.js";
+import {
+  buildNutritionTrendsFromBuckets,
+  sanitizeMemoryList,
+  type DailyMealTypeBucket,
+} from "../services/nutritionist-analytics.js";
 
 type FoodRow = {
   id: string;
@@ -2710,6 +2726,275 @@ export class PostgresStore implements AppRepository {
       order by date desc
     `;
     return rows.map((row) => row.date);
+  }
+
+  async getNutritionTrends(input: NutritionTrendsInput): Promise<NutritionTrendsSummary> {
+    const profile = await this.getProfile();
+    // Aggregate per meal_item first, then per meal, to avoid join-row multiplication.
+    const rows = await this.sql<
+      {
+        local_date: string;
+        meal_type: MealSummary["mealType"];
+        meal_count: number;
+        calories: string;
+        protein_g: string;
+        carbs_g: string;
+        fat_g: string;
+        fiber_g: string;
+      }[]
+    >`
+      with item_totals as (
+        select
+          meal_items.id,
+          meal_items.meal_id,
+          coalesce(sum(nutrition_results.calories), 0)::float8 as calories,
+          coalesce(sum(nutrition_results.protein_g), 0)::float8 as protein_g,
+          coalesce(sum(nutrition_results.carbs_g), 0)::float8 as carbs_g,
+          coalesce(sum(nutrition_results.fat_g), 0)::float8 as fat_g,
+          coalesce(sum(nutrition_results.fiber_g), 0)::float8 as fiber_g
+        from meal_items
+        join meals on meals.id = meal_items.meal_id
+        left join nutrition_results on nutrition_results.meal_item_id = meal_items.id
+        where meals.profile_id = ${profile.id}
+          and meals.local_date >= ${input.fromDate}::date
+          and meals.local_date <= ${input.toDate}::date
+        group by meal_items.id, meal_items.meal_id
+      ),
+      meal_totals as (
+        select
+          meals.id,
+          meals.local_date,
+          meals.meal_type,
+          coalesce(sum(item_totals.calories), 0)::float8 as calories,
+          coalesce(sum(item_totals.protein_g), 0)::float8 as protein_g,
+          coalesce(sum(item_totals.carbs_g), 0)::float8 as carbs_g,
+          coalesce(sum(item_totals.fat_g), 0)::float8 as fat_g,
+          coalesce(sum(item_totals.fiber_g), 0)::float8 as fiber_g
+        from meals
+        left join item_totals on item_totals.meal_id = meals.id
+        where meals.profile_id = ${profile.id}
+          and meals.local_date >= ${input.fromDate}::date
+          and meals.local_date <= ${input.toDate}::date
+        group by meals.id, meals.local_date, meals.meal_type
+      )
+      select
+        local_date::text as local_date,
+        meal_type::text as meal_type,
+        count(*)::int as meal_count,
+        coalesce(sum(calories), 0)::text as calories,
+        coalesce(sum(protein_g), 0)::text as protein_g,
+        coalesce(sum(carbs_g), 0)::text as carbs_g,
+        coalesce(sum(fat_g), 0)::text as fat_g,
+        coalesce(sum(fiber_g), 0)::text as fiber_g
+      from meal_totals
+      group by local_date, meal_type
+      order by local_date asc
+    `;
+
+    const buckets: DailyMealTypeBucket[] = rows.map((row) => ({
+      localDate: row.local_date,
+      mealType: row.meal_type,
+      mealCount: row.meal_count,
+      calories: Number(row.calories ?? 0),
+      proteinG: Number(row.protein_g ?? 0),
+      carbsG: Number(row.carbs_g ?? 0),
+      fatG: Number(row.fat_g ?? 0),
+      fiberG: Number(row.fiber_g ?? 0),
+    }));
+
+    return buildNutritionTrendsFromBuckets({
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      dailyCalorieTarget: input.dailyCalorieTarget,
+      buckets,
+    });
+  }
+
+  async getFrequentFoods(input: FrequentFoodsInput = {}): Promise<FrequentFoodSummary[]> {
+    const profile = await this.getProfile();
+    const days = Math.max(1, Math.min(90, input.days ?? 30));
+    const limit = Math.max(1, Math.min(25, input.limit ?? 12));
+    const today = input.now
+      ? localDateForDateAndTimezone(input.now, profile.timezone)
+      : localDateForTimezone(profile.timezone);
+    const fromDate = addIsoDays(today, -(days - 1));
+
+    const rows = await this.sql<
+      {
+        display_name: string;
+        item_count: number;
+        avg_calories: string;
+        avg_protein_g: string;
+      }[]
+    >`
+      with item_rows as (
+        select
+          btrim(meal_items.display_name) as display_name,
+          lower(btrim(meal_items.display_name)) as normalized_name,
+          coalesce(sum(nutrition_results.calories), 0)::float8 as calories,
+          coalesce(sum(nutrition_results.protein_g), 0)::float8 as protein_g
+        from meals
+        join meal_items on meal_items.meal_id = meals.id
+        left join nutrition_results on nutrition_results.meal_item_id = meal_items.id
+        where meals.profile_id = ${profile.id}
+          and meals.local_date >= ${fromDate}::date
+          and meals.local_date <= ${today}::date
+          and btrim(meal_items.display_name) <> ''
+        group by meal_items.id, meal_items.display_name
+      )
+      select
+        min(display_name) as display_name,
+        count(*)::int as item_count,
+        coalesce(avg(calories), 0)::text as avg_calories,
+        coalesce(avg(protein_g), 0)::text as avg_protein_g
+      from item_rows
+      group by normalized_name
+      order by item_count desc, sum(calories) desc
+      limit ${limit}
+    `;
+
+    return rows.map((row) => ({
+      displayName: row.display_name,
+      count: row.item_count,
+      avgCalories: Math.round(Number(row.avg_calories ?? 0)),
+      avgProteinG: Number(Number(row.avg_protein_g ?? 0).toFixed(1)),
+    }));
+  }
+
+  async searchMealHistory(input: SearchMealHistoryInput): Promise<MealSummary[]> {
+    const profile = await this.getProfile();
+    const trimmed = input.query.trim();
+    if (!trimmed) return [];
+    const limit = Math.max(1, Math.min(50, input.limit ?? 20));
+    const escaped = trimmed.replace(/[\\%_]/g, "\\$&");
+    const pattern = `%${escaped}%`;
+
+    const rows = await this.sql<MealRow[]>`
+      select id::text, meal_type, title, logged_at, advice
+      from meals
+      where profile_id = ${profile.id}
+        and local_date >= ${input.fromDate}::date
+        and local_date <= ${input.toDate}::date
+        and (
+          title ilike ${pattern} escape '\\'
+          or exists (
+            select 1
+            from meal_items
+            where meal_items.meal_id = meals.id
+              and meal_items.display_name ilike ${pattern} escape '\\'
+          )
+        )
+      order by logged_at desc
+      limit ${limit}
+    `;
+
+    return Promise.all(rows.map((row) => this.mealFromRow(row)));
+  }
+
+  async getUserNutritionMemory(): Promise<UserNutritionMemory> {
+    const profile = await this.getProfile();
+    const [row] = await this.sql<
+      {
+        dietary_preferences: string[];
+        allergies: string[];
+        disliked_foods: string[];
+        coaching_notes: string[];
+        updated_at: string;
+      }[]
+    >`
+      select
+        dietary_preferences,
+        allergies,
+        disliked_foods,
+        coaching_notes,
+        updated_at::text as updated_at
+      from user_nutrition_memory
+      where profile_id = ${profile.id}
+      limit 1
+    `;
+
+    if (!row) {
+      return {
+        dietaryPreferences: [],
+        allergies: [],
+        dislikedFoods: [],
+        coachingNotes: [],
+      };
+    }
+
+    return {
+      dietaryPreferences: row.dietary_preferences ?? [],
+      allergies: row.allergies ?? [],
+      dislikedFoods: row.disliked_foods ?? [],
+      coachingNotes: row.coaching_notes ?? [],
+      updatedAt: row.updated_at,
+    };
+  }
+
+  async upsertUserNutritionMemory(
+    input: UpsertUserNutritionMemoryInput,
+  ): Promise<UserNutritionMemory> {
+    const profile = await this.getProfile();
+    const existing = await this.getUserNutritionMemory();
+    const nextDietaryPreferences =
+      input.dietaryPreferences !== undefined
+        ? sanitizeMemoryList(input.dietaryPreferences)
+        : existing.dietaryPreferences;
+    const nextAllergies =
+      input.allergies !== undefined ? sanitizeMemoryList(input.allergies) : existing.allergies;
+    const nextDislikedFoods =
+      input.dislikedFoods !== undefined
+        ? sanitizeMemoryList(input.dislikedFoods)
+        : existing.dislikedFoods;
+    const nextCoachingNotes =
+      input.coachingNotes !== undefined
+        ? sanitizeMemoryList(input.coachingNotes)
+        : existing.coachingNotes;
+
+    const [row] = await this.sql<
+      {
+        dietary_preferences: string[];
+        allergies: string[];
+        disliked_foods: string[];
+        coaching_notes: string[];
+        updated_at: string;
+      }[]
+    >`
+      insert into user_nutrition_memory (
+        profile_id,
+        dietary_preferences,
+        allergies,
+        disliked_foods,
+        coaching_notes
+      )
+      values (
+        ${profile.id},
+        ${nextDietaryPreferences},
+        ${nextAllergies},
+        ${nextDislikedFoods},
+        ${nextCoachingNotes}
+      )
+      on conflict (profile_id) do update set
+        dietary_preferences = excluded.dietary_preferences,
+        allergies = excluded.allergies,
+        disliked_foods = excluded.disliked_foods,
+        coaching_notes = excluded.coaching_notes,
+        updated_at = now()
+      returning
+        dietary_preferences,
+        allergies,
+        disliked_foods,
+        coaching_notes,
+        updated_at::text as updated_at
+    `;
+
+    return {
+      dietaryPreferences: row?.dietary_preferences ?? nextDietaryPreferences,
+      allergies: row?.allergies ?? nextAllergies,
+      dislikedFoods: row?.disliked_foods ?? nextDislikedFoods,
+      coachingNotes: row?.coaching_notes ?? nextCoachingNotes,
+      updatedAt: row?.updated_at ?? new Date().toISOString(),
+    };
   }
 
   async getMeal(mealId: string) {

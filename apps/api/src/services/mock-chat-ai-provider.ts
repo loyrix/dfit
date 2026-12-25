@@ -3,7 +3,9 @@ import type { ChatAiProvider, ChatGenerateInput, ChatGenerateResult } from "./ch
 export class MockChatAiProvider implements ChatAiProvider {
   async generateChatResponse(input: ChatGenerateInput): Promise<ChatGenerateResult> {
     const start = Date.now();
-    const lastMessage = input.messages[input.messages.length - 1];
+    const lastMessage = [...input.messages]
+      .reverse()
+      .find((m) => m.role === "user" && m.content.trim().length > 0);
     const content =
       lastMessage?.role === "user"
         ? `Based on your data, I'd suggest focusing on getting enough protein throughout the day. ` +

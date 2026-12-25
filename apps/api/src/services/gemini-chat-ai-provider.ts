@@ -1,8 +1,10 @@
 import {
   ChatAiProviderError,
   type ChatAiProvider,
+  type ChatFunctionCall,
   type ChatGenerateInput,
   type ChatGenerateResult,
+  type ChatMessagePart,
 } from "./chat-ai-provider.js";
 import { withChatRetries } from "./chat-retry.js";
 
@@ -18,7 +20,7 @@ type GeminiChatProviderOptions = {
 type GeminiGenerateContentResponse = {
   candidates?: Array<{
     content?: {
-      parts?: Array<{ text?: string }>;
+      parts?: ChatMessagePart[];
     };
     finishReason?: string;
   }>;
@@ -60,7 +62,7 @@ export class GeminiChatAiProvider implements ChatAiProvider {
 
     const geminiContents = chatMessages.map((m) => ({
       role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.content }],
+      parts: m.parts ?? [{ text: m.content }],
     }));
 
     const requestBody: Record<string, unknown> = {
@@ -83,22 +85,53 @@ export class GeminiChatAiProvider implements ChatAiProvider {
       };
     }
 
+    if (input.tools && input.tools.length > 0) {
+      requestBody.tools = [{ functionDeclarations: input.tools }];
+      if (input.toolMode) {
+        requestBody.toolConfig = {
+          functionCallingConfig: { mode: input.toolMode },
+        };
+      }
+    }
+
     const url = `${this.options.endpoint}/models/${this.options.model}:generateContent`;
+    const budgetMs =
+      input.remainingBudgetMs !== undefined
+        ? Math.min(this.options.timeoutMs, input.remainingBudgetMs)
+        : this.options.timeoutMs;
 
     try {
       const data = await withChatRetries(
         (remainingMs) => this.postOnce(url, apiKey, requestBody, remainingMs),
-        { totalBudgetMs: this.options.timeoutMs, sleepFn: this.options.sleepFn },
+        { totalBudgetMs: budgetMs, sleepFn: this.options.sleepFn },
       );
 
       const candidate = data.candidates?.[0];
-      // Join every text part rather than reading parts[0] alone: a candidate can
-      // legitimately be split across multiple parts.
-      const text = (candidate?.content?.parts ?? []).map((part) => part.text ?? "").join("");
+      const rawParts = candidate?.content?.parts;
+      // Join every non-thought text part rather than reading parts[0] alone: a
+      // candidate can legitimately be split across multiple parts.
+      const text = (rawParts ?? [])
+        .filter((part) => !part.thought && typeof part.text === "string")
+        .map((part) => part.text ?? "")
+        .join("");
+
+      const functionCalls: ChatFunctionCall[] = [];
+      for (const part of rawParts ?? []) {
+        if (part.functionCall?.name) {
+          functionCalls.push({
+            ...(part.functionCall.id ? { id: part.functionCall.id } : {}),
+            name: part.functionCall.name,
+            args: part.functionCall.args ?? {},
+          });
+        }
+      }
+
       const usage = data.usageMetadata;
 
       return {
         content: text,
+        ...(functionCalls.length > 0 ? { functionCalls } : {}),
+        ...(rawParts && rawParts.length > 0 ? { rawParts } : {}),
         inputTokens: usage?.promptTokenCount ?? undefined,
         outputTokens: usage?.candidatesTokenCount ?? undefined,
         latencyMs: Date.now() - start,
