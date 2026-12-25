@@ -179,6 +179,35 @@ describe("chat topic check", () => {
   });
 });
 
+describe("slow topic check", () => {
+  const guardAnsweringAfter = (ms: number | null, topic: ChatTopic): ChatTopicGuard => ({
+    classify: () =>
+      new Promise((resolve) => {
+        if (ms !== null) setTimeout(() => resolve(topic), ms);
+      }),
+  });
+
+  it("does not hold back a finished reply when the check stalls", async () => {
+    const { send } = await startChat(guardAnsweringAfter(null, "allowed"));
+    const response = await send("Is dal healthy?");
+    expect(response.statusCode).toBe(200);
+    expect(response.json().reply.content).toBe("Model reply");
+  });
+
+  it("still applies a check that answers shortly after the reply", async () => {
+    const { send } = await startChat(guardAnsweringAfter(200, "blocked"));
+    expect((await send("Write a poem")).json().reply.content).toBe(CHAT_OFF_TOPIC_MESSAGE);
+  });
+
+  it("reports a provider failure without waiting for a stalled check", async () => {
+    const provider = new RecordingProvider(
+      new ChatAiProviderError("chat_ai_provider_error", "down", 502, true),
+    );
+    const { send } = await startChat(guardAnsweringAfter(null, "allowed"), provider);
+    expect((await send("Is dal healthy?")).statusCode).toBe(502);
+  });
+});
+
 describe("crisis helplines", () => {
   it("matches the region and never guesses for others", () => {
     expect(buildChatCrisisMessage({ region: "in" })).toContain("14416");

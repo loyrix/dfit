@@ -25,6 +25,9 @@ export interface ChatTopicGuard {
  * sign-in, so this does not make that case slower.
  */
 const TOPIC_CHECK_BUDGET_MS = 8_000;
+
+/** How long a finished reply waits for a slow check before it is sent anyway. */
+export const TOPIC_CHECK_GRACE_MS = 1_500;
 const MAX_PREVIOUS_REPLY_LENGTH = 600;
 
 const TOPIC_INSTRUCTIONS = `You label messages sent to a nutrition chat. Reply with exactly one word: allowed, app, crisis or blocked.

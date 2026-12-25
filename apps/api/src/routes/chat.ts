@@ -45,6 +45,7 @@ import {
   CHAT_APP_HELP_MESSAGE,
   CHAT_OFF_TOPIC_CLOSING_MESSAGE,
   CHAT_OFF_TOPIC_MESSAGE,
+  TOPIC_CHECK_GRACE_MS,
   buildChatCrisisMessage,
   type ChatTopic,
   type ChatTopicGuard,
@@ -291,6 +292,32 @@ export const registerChatRoutes = async (
       log.warn({ err: error }, "nutritionist topic check failed; message allowed");
     }
     return "allowed";
+  };
+
+  /** Stops waiting for a stalled check soon after the reply has settled. */
+  const topicOrGrace = async (
+    check: Promise<ChatTopic>,
+    generation: Promise<unknown>,
+    log: FastifyBaseLogger,
+  ): Promise<ChatTopic> => {
+    let graceTimer: NodeJS.Timeout | undefined;
+    let settled = false;
+    const graceExpired = new Promise<ChatTopic>((resolve) => {
+      const startGrace = () => {
+        if (settled) return;
+        graceTimer = setTimeout(() => {
+          log.warn("nutritionist topic check was too slow; message allowed");
+          resolve("allowed");
+        }, TOPIC_CHECK_GRACE_MS);
+      };
+      generation.then(startGrace, startGrace);
+    });
+    try {
+      return await Promise.race([check, graceExpired]);
+    } finally {
+      settled = true;
+      clearTimeout(graceTimer);
+    }
   };
 
   const fixedReplyFor = (
@@ -547,7 +574,7 @@ export const registerChatRoutes = async (
       // Its failure only matters if the reply is used, so it must not surface as
       // an unhandled rejection when a fixed reply is sent instead.
       generation.catch(() => undefined);
-      topic = await topicCheck();
+      topic = await topicOrGrace(topicCheck(), generation, request.log);
 
       if (topic !== "allowed") {
         const fixedReply = fixedReplyFor(topic, session);

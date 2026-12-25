@@ -1212,6 +1212,7 @@ reply. Code, not the model, decides what happens next:
 - A reply generated for a message that is not `allowed` is discarded, never sent or stored.
 - If the check fails or is unclear, the message is allowed and a warning is logged. The prompt rules
   still apply.
+- A finished reply waits at most 1.5 seconds for a slow check, then the message is allowed.
 - `crisis` takes priority over the profanity filter.
 - Set `CHAT_TOPIC_GUARD_ENABLED=false` to switch the check off.
 - Verify helpline numbers against official sources before changing them.
