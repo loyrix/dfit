@@ -35,6 +35,11 @@ import {
 } from "./services/oauth-identity-verifier.js";
 import { MockAiProvider } from "./services/mock-ai-provider.js";
 import { MockChatAiProvider } from "./services/mock-chat-ai-provider.js";
+import {
+  AiChatTopicGuard,
+  AllowAllChatTopicGuard,
+  type ChatTopicGuard,
+} from "./services/nutritionist-topic-guard.js";
 import { registerBootstrapRoutes } from "./routes/bootstrap.js";
 import { createMealImageStorage, type MealImageStorage } from "./services/meal-image-storage.js";
 import {
@@ -48,6 +53,7 @@ export type BuildAppOptions = {
   sql?: SqlClient;
   aiProvider?: AiProvider;
   chatAiProvider?: ChatAiProvider;
+  chatTopicGuard?: ChatTopicGuard;
   rewardedAdVerifier?: AdMobRewardedAdVerifier;
   requireRewardedAdServerVerification?: boolean;
   oauthVerifier?: OAuthIdentityVerifier;
@@ -78,6 +84,11 @@ export const buildApp = async (options: BuildAppOptions = {}) => {
   const chatAiProvider =
     options.chatAiProvider ??
     (config.nodeEnv === "test" ? new MockChatAiProvider() : createChatAiProvider(config));
+  const chatTopicGuard =
+    options.chatTopicGuard ??
+    (config.nodeEnv === "test" || !config.chat.topicGuardEnabled
+      ? new AllowAllChatTopicGuard()
+      : new AiChatTopicGuard(chatAiProvider));
   const mealImageStorage = options.mealImageStorage ?? createMealImageStorage(config);
   const oauthVerifier = options.oauthVerifier ?? new ConfiguredOAuthIdentityVerifier(config.auth);
   const passwordResetEmailSender =
@@ -135,7 +146,7 @@ export const buildApp = async (options: BuildAppOptions = {}) => {
   );
   await registerAdminRoutes(app, sql, mealImageStorage);
   await registerCronRoutes(app, sql);
-  await registerChatRoutes(app, repository, chatAiProvider, config.chat);
+  await registerChatRoutes(app, repository, chatAiProvider, config.chat, chatTopicGuard);
 
   return app;
 };

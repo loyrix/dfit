@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import {
   createChatSessionResponseSchema,
   sendChatMessageRequestSchema,
@@ -41,6 +41,17 @@ import {
   CHAT_ABUSE_CLOSING_MESSAGE,
   EMPTY_CHAT_WELCOME_FALLBACK,
 } from "../services/nutritionist-moderation.js";
+import {
+  CHAT_APP_HELP_MESSAGE,
+  CHAT_OFF_TOPIC_CLOSING_MESSAGE,
+  CHAT_OFF_TOPIC_MESSAGE,
+  TOPIC_CHECK_GRACE_MS,
+  buildChatCrisisMessage,
+  type ChatTopic,
+  type ChatTopicGuard,
+  type ChatTopicInput,
+} from "../services/nutritionist-topic-guard.js";
+import { currentRequestIdentity } from "../request-context.js";
 import { createRouteTimer } from "./route-timing.js";
 
 // Each round is another paid model call carrying the full prompt.
@@ -62,6 +73,7 @@ export const registerChatRoutes = async (
   repository: AppRepository,
   chatAiProvider: ChatAiProvider,
   chatConfig: ApiConfig["chat"],
+  topicGuard: ChatTopicGuard,
 ): Promise<void> => {
   const sessionStore = new NutritionistSessionStore();
 
@@ -270,6 +282,162 @@ export const registerChatRoutes = async (
     return { ok: true, session };
   };
 
+  /** A failed or unclear check lets the message through: the prompt still applies. */
+  const checkTopic = async (input: ChatTopicInput, log: FastifyBaseLogger): Promise<ChatTopic> => {
+    try {
+      const topic = await topicGuard.classify(input);
+      if (topic) return topic;
+      log.warn("nutritionist topic check returned no usable label; message allowed");
+    } catch (error) {
+      log.warn({ err: error }, "nutritionist topic check failed; message allowed");
+    }
+    return "allowed";
+  };
+
+  /** Stops waiting for a stalled check soon after the reply has settled. */
+  const topicOrGrace = async (
+    check: Promise<ChatTopic>,
+    generation: Promise<unknown>,
+    log: FastifyBaseLogger,
+  ): Promise<ChatTopic> => {
+    let graceTimer: NodeJS.Timeout | undefined;
+    let settled = false;
+    const graceExpired = new Promise<ChatTopic>((resolve) => {
+      const startGrace = () => {
+        if (settled) return;
+        graceTimer = setTimeout(() => {
+          log.warn("nutritionist topic check was too slow; message allowed");
+          resolve("allowed");
+        }, TOPIC_CHECK_GRACE_MS);
+      };
+      generation.then(startGrace, startGrace);
+    });
+    try {
+      return await Promise.race([check, graceExpired]);
+    } finally {
+      settled = true;
+      clearTimeout(graceTimer);
+    }
+  };
+
+  const fixedReplyFor = (
+    topic: Exclude<ChatTopic, "allowed">,
+    session: ActiveChatSession,
+  ): { content: string; endSession: boolean } => {
+    if (topic === "crisis") {
+      return { content: buildChatCrisisMessage(currentRequestIdentity()), endSession: false };
+    }
+    if (topic === "app") return { content: CHAT_APP_HELP_MESSAGE, endSession: false };
+
+    // The transcript is the strike counter, so it survives a change of instance.
+    const alreadyWarned = session.messages.some(
+      (message) => message.role === "assistant" && message.content === CHAT_OFF_TOPIC_MESSAGE,
+    );
+    return alreadyWarned
+      ? { content: CHAT_OFF_TOPIC_CLOSING_MESSAGE, endSession: true }
+      : { content: CHAT_OFF_TOPIC_MESSAGE, endSession: false };
+  };
+
+  /** Generates one reply, running any lookup tools the model asks for. */
+  const generateReply = async (
+    session: ActiveChatSession,
+    timezone: string,
+    timer: ReturnType<typeof createRouteTimer>,
+  ) => {
+    let result: ChatGenerateResult | null = null;
+    let inputTokens: number | undefined;
+    let outputTokens: number | undefined;
+    let latencyMs = 0;
+    let toolRounds = 0;
+    const toolNames: string[] = [];
+
+    const turnMessages: ChatProviderMessage[] = [...session.messages];
+    const turnDeadline = Date.now() + TURN_TIMEOUT_BUDGET_MS;
+
+    for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
+      const isFinalRound = round === MAX_TOOL_ROUNDS;
+      const remainingBudgetMs = turnDeadline - Date.now();
+      if (remainingBudgetMs <= 0) {
+        throw new ChatAiProviderError(
+          "chat_ai_provider_timeout",
+          "The nutritionist took too long to reply.",
+          504,
+          true,
+        );
+      }
+
+      const roundResult = await timer.measure(
+        round === 0 ? "aiResponse" : `aiResponseRound${round}`,
+        () =>
+          chatAiProvider.generateChatResponse({
+            messages: turnMessages,
+            maxOutputTokens: chatConfig.maxOutputTokens,
+            temperature: chatConfig.temperature,
+            thinkingBudget: chatConfig.thinkingBudget,
+            tools: NUTRITIONIST_READ_TOOLS,
+            toolMode: isFinalRound ? "NONE" : "AUTO",
+            remainingBudgetMs,
+          }),
+      );
+
+      if (roundResult.inputTokens !== undefined) {
+        inputTokens = (inputTokens ?? 0) + roundResult.inputTokens;
+      }
+      if (roundResult.outputTokens !== undefined) {
+        outputTokens = (outputTokens ?? 0) + roundResult.outputTokens;
+      }
+      latencyMs += roundResult.latencyMs;
+      result = roundResult;
+
+      const calls = roundResult.functionCalls ?? [];
+      if (calls.length === 0 || isFinalRound) {
+        break;
+      }
+
+      toolRounds += 1;
+      for (const call of calls) toolNames.push(call.name);
+
+      // Preserve raw model parts (including any Gemini 2.5 thoughtSignature)
+      // while keeping tool messages ephemeral for this single turn only.
+      const assistantParts: ChatMessagePart[] =
+        roundResult.rawParts && roundResult.rawParts.length > 0
+          ? roundResult.rawParts
+          : calls.map((call) => ({
+              functionCall: {
+                ...(call.id ? { id: call.id } : {}),
+                name: call.name,
+                args: call.args,
+              },
+            }));
+      turnMessages.push({ role: "assistant", content: "", parts: assistantParts });
+
+      const toolOutputs = await timer.measure(`toolsRound${round + 1}`, () =>
+        Promise.all(
+          calls.map((call) =>
+            executeNutritionistTool({
+              name: call.name,
+              args: call.args,
+              repository,
+              timezone,
+              dailyCalorieTarget: session.context.profile.dailyCalorieTarget,
+            }),
+          ),
+        ),
+      );
+
+      const toolResponseParts: ChatMessagePart[] = calls.map((call, idx) => ({
+        functionResponse: {
+          ...(call.id ? { id: call.id } : {}),
+          name: call.name,
+          response: toolOutputs[idx] ?? { error: "Missing tool output" },
+        },
+      }));
+      turnMessages.push({ role: "user", content: "", parts: toolResponseParts });
+    }
+
+    return { result, inputTokens, outputTokens, latencyMs, toolRounds, toolNames };
+  };
+
   app.post("/v1/chat/nutritionist/message", async (request, reply) => {
     const timer = createRouteTimer();
 
@@ -360,8 +528,8 @@ export const registerChatRoutes = async (
       }
     };
 
-    // Profanity / abuse is caught deterministically before we spend an AI call:
-    // the session is hard-ended with a firm, polite closing message.
+    // Profanity / abuse is caught deterministically, never by the chat model: the
+    // session is hard-ended with a firm, polite closing message.
     const isAbusive = detectChatAbuse(body.message);
 
     let finalAiContent: string;
@@ -371,10 +539,24 @@ export const registerChatRoutes = async (
     let totalOutputTokens: number | undefined;
     let totalLatencyMs = 0;
     let toolRounds = 0;
-    let toolCallCount = 0;
-    const toolNames: string[] = [];
+    let toolNames: string[] = [];
+    let topic: ChatTopic = "allowed";
 
-    if (isAbusive) {
+    const session = activeSession;
+    const previousReply = [...session.messages]
+      .reverse()
+      .find((message) => message.role === "assistant")?.content;
+    const topicCheck = () =>
+      timer.measure("topicCheck", () =>
+        checkTopic({ message: body.message, previousReply }, request.log),
+      );
+
+    // Someone in crisis may well swear. They get help, not a closed chat.
+    if (isAbusive && (await topicCheck()) === "crisis") topic = "crisis";
+
+    if (topic === "crisis") {
+      finalAiContent = fixedReplyFor(topic, session).content;
+    } else if (isAbusive) {
       finalAiContent = CHAT_ABUSE_CLOSING_MESSAGE;
       shouldEndSession = true;
       request.log.warn(
@@ -386,139 +568,76 @@ export const registerChatRoutes = async (
         "nutritionist session ended due to user abuse",
       );
     } else {
-      try {
-        const turnMessages: ChatProviderMessage[] = [...activeSession.messages];
-        const turnDeadline = Date.now() + TURN_TIMEOUT_BUDGET_MS;
+      // Run together so the check adds little waiting time. An off-topic answer
+      // may be generated, but it is discarded and never sent or stored.
+      const generation = generateReply(session, profile.timezone, timer);
+      // Its failure only matters if the reply is used, so it must not surface as
+      // an unhandled rejection when a fixed reply is sent instead.
+      generation.catch(() => undefined);
+      topic = await topicOrGrace(topicCheck(), generation, request.log);
 
-        for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
-          const isFinalRound = round === MAX_TOOL_ROUNDS;
-          const remainingBudgetMs = turnDeadline - Date.now();
-          if (remainingBudgetMs <= 0) {
-            throw new ChatAiProviderError(
-              "chat_ai_provider_timeout",
-              "The nutritionist took too long to reply.",
-              504,
-              true,
-            );
-          }
+      if (topic !== "allowed") {
+        const fixedReply = fixedReplyFor(topic, session);
+        finalAiContent = fixedReply.content;
+        shouldEndSession = fixedReply.endSession;
+      } else {
+        try {
+          const turn = await generation;
+          aiResult = turn.result;
+          totalInputTokens = turn.inputTokens;
+          totalOutputTokens = turn.outputTokens;
+          totalLatencyMs = turn.latencyMs;
+          toolRounds = turn.toolRounds;
+          toolNames = turn.toolNames;
+        } catch (error) {
+          rollbackTurn();
 
-          const roundResult = await timer.measure(
-            round === 0 ? "aiResponse" : `aiResponseRound${round}`,
-            () =>
-              chatAiProvider.generateChatResponse({
-                messages: turnMessages,
-                maxOutputTokens: chatConfig.maxOutputTokens,
-                temperature: chatConfig.temperature,
-                thinkingBudget: chatConfig.thinkingBudget,
-                tools: NUTRITIONIST_READ_TOOLS,
-                toolMode: isFinalRound ? "NONE" : "AUTO",
-                remainingBudgetMs,
-              }),
-          );
-
-          if (roundResult.inputTokens !== undefined) {
-            totalInputTokens = (totalInputTokens ?? 0) + roundResult.inputTokens;
-          }
-          if (roundResult.outputTokens !== undefined) {
-            totalOutputTokens = (totalOutputTokens ?? 0) + roundResult.outputTokens;
-          }
-          totalLatencyMs += roundResult.latencyMs;
-          aiResult = roundResult;
-
-          const calls = roundResult.functionCalls ?? [];
-          if (calls.length === 0 || isFinalRound) {
-            break;
-          }
-
-          toolRounds += 1;
-          toolCallCount += calls.length;
-          for (const call of calls) toolNames.push(call.name);
-
-          // Preserve raw model parts (including any Gemini 2.5 thoughtSignature)
-          // while keeping tool messages ephemeral for this single turn only.
-          const assistantParts: ChatMessagePart[] =
-            roundResult.rawParts && roundResult.rawParts.length > 0
-              ? roundResult.rawParts
-              : calls.map((call) => ({
-                  functionCall: {
-                    ...(call.id ? { id: call.id } : {}),
-                    name: call.name,
-                    args: call.args,
-                  },
-                }));
-          turnMessages.push({ role: "assistant", content: "", parts: assistantParts });
-
-          const toolOutputs = await timer.measure(`toolsRound${round + 1}`, () =>
-            Promise.all(
-              calls.map((call) =>
-                executeNutritionistTool({
-                  name: call.name,
-                  args: call.args,
-                  repository,
-                  timezone: profile.timezone,
-                  dailyCalorieTarget: activeSession.context.profile.dailyCalorieTarget,
-                }),
-              ),
-            ),
-          );
-
-          const toolResponseParts: ChatMessagePart[] = calls.map((call, idx) => ({
-            functionResponse: {
-              ...(call.id ? { id: call.id } : {}),
-              name: call.name,
-              response: toolOutputs[idx] ?? { error: "Missing tool output" },
+          const providerError = error instanceof ChatAiProviderError ? error : undefined;
+          request.log.error(
+            {
+              err: error,
+              route: "POST /v1/chat/nutritionist/message",
+              sessionId: activeSession.dbSessionId,
+              turnNumber,
+              providerCode: providerError?.code,
+              retryable: providerError?.retryable ?? true,
             },
-          }));
-          turnMessages.push({ role: "user", content: "", parts: toolResponseParts });
-        }
-      } catch (error) {
-        rollbackTurn();
+            "nutritionist reply failed; turn rolled back",
+          );
 
-        const providerError = error instanceof ChatAiProviderError ? error : undefined;
-        request.log.error(
-          {
-            err: error,
-            route: "POST /v1/chat/nutritionist/message",
-            sessionId: activeSession.dbSessionId,
-            turnNumber,
-            providerCode: providerError?.code,
+          return reply.status(providerError?.statusCode ?? 502).send({
+            error: providerError?.code ?? "chat_ai_provider_error",
+            message: "The nutritionist could not reply just now. Please try again.",
             retryable: providerError?.retryable ?? true,
-          },
-          "nutritionist reply failed; turn rolled back",
-        );
+          });
+        }
 
-        return reply.status(providerError?.statusCode ?? 502).send({
-          error: providerError?.code ?? "chat_ai_provider_error",
-          message: "The nutritionist could not reply just now. Please try again.",
-          retryable: providerError?.retryable ?? true,
-        });
+        finalAiContent = aiResult?.content ?? "";
+        if (finalAiContent.includes("[END_SESSION]")) {
+          shouldEndSession = true;
+          finalAiContent = finalAiContent.replace(/\[END_SESSION\]/g, "").trim();
+        }
+        // Guard against an empty reply (the model returned only the [END_SESSION]
+        // tag, or spent its whole output budget on thinking and produced no text)
+        // which would otherwise fail contract validation. This is a degraded turn,
+        // not a normal one, so it is logged loudly rather than silently swallowed.
+        if (!finalAiContent.trim()) {
+          request.log.warn(
+            {
+              route: "POST /v1/chat/nutritionist/message",
+              sessionId: activeSession.dbSessionId,
+              turnNumber,
+              finishReason: aiResult?.finishReason,
+              inputTokens: totalInputTokens,
+              outputTokens: totalOutputTokens,
+              maxOutputTokens: chatConfig.maxOutputTokens,
+              thinkingBudget: chatConfig.thinkingBudget,
+            },
+            "nutritionist reply was empty; using fallback",
+          );
+        }
+        finalAiContent = ensureNonEmptyChatContent(finalAiContent);
       }
-
-      finalAiContent = aiResult?.content ?? "";
-      if (finalAiContent.includes("[END_SESSION]")) {
-        shouldEndSession = true;
-        finalAiContent = finalAiContent.replace(/\[END_SESSION\]/g, "").trim();
-      }
-      // Guard against an empty reply (the model returned only the [END_SESSION]
-      // tag, or spent its whole output budget on thinking and produced no text)
-      // which would otherwise fail contract validation. This is a degraded turn,
-      // not a normal one, so it is logged loudly rather than silently swallowed.
-      if (!finalAiContent.trim()) {
-        request.log.warn(
-          {
-            route: "POST /v1/chat/nutritionist/message",
-            sessionId: activeSession.dbSessionId,
-            turnNumber,
-            finishReason: aiResult?.finishReason,
-            inputTokens: totalInputTokens,
-            outputTokens: totalOutputTokens,
-            maxOutputTokens: chatConfig.maxOutputTokens,
-            thinkingBudget: chatConfig.thinkingBudget,
-          },
-          "nutritionist reply was empty; using fallback",
-        );
-      }
-      finalAiContent = ensureNonEmptyChatContent(finalAiContent);
     }
 
     activeSession.messages.push({ role: "assistant", content: finalAiContent });
@@ -532,8 +651,9 @@ export const registerChatRoutes = async (
       }),
     );
 
-    // Name the session after its first user message.
-    if (turnNumber === 1) {
+    // Name the session after its first user message. A message sent in crisis is
+    // left out: titles are shown in the chat list, where others may see them.
+    if (turnNumber === 1 && topic !== "crisis") {
       await repository.setChatSessionTitle(
         activeSession.dbSessionId,
         deriveSessionTitle(body.message),
@@ -561,7 +681,8 @@ export const registerChatRoutes = async (
       }
     }
 
-    const suggestedFollowUps = generateFollowUpSuggestions(finalAiContent, activeSession.context);
+    const suggestedFollowUps =
+      topic === "crisis" ? [] : generateFollowUpSuggestions(finalAiContent, activeSession.context);
 
     request.log.info(
       {
@@ -574,10 +695,11 @@ export const registerChatRoutes = async (
         inputTokens: totalInputTokens,
         outputTokens: totalOutputTokens,
         toolRounds,
-        toolCallCount,
+        toolCallCount: toolNames.length,
+        topic,
         ...(toolNames.length > 0 ? { toolNames } : {}),
         finishReason: aiResult?.finishReason,
-        endedForAbuse: isAbusive,
+        endedForAbuse: isAbusive && topic !== "crisis",
       },
       "nutritionist message processed",
     );

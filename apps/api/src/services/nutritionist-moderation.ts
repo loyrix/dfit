@@ -22,7 +22,19 @@ const PROFANITY_STEMS = [
   "slut",
   "whore",
   "wank",
+  // Hindi and Hinglish.
+  "chutiy",
+  "madarchod",
+  "maderchod",
+  "behenchod",
+  "behnchod",
+  "bhenchod",
+  "bhosdi",
+  "bhosad",
 ];
+
+// Common misspelling of shiitake mushrooms ("shitake", "shitaki").
+const BENIGN_WORDS = /^shitak[ei]s?$/;
 
 // Matched as whole tokens only — these can appear inside benign words
 // (e.g. "dick" in surnames, "piss" in "pistachio") so we don't prefix-match.
@@ -37,15 +49,19 @@ const PROFANITY_WORDS = [
   "dick",
   "piss",
   "bastard",
+  "gandu",
+  "gaandu",
 ];
 
 // Multi-word abusive phrases, matched against the full normalized string.
 const PROFANITY_PHRASES = ["jerk off", "screw you", "shut up"];
 
-// High-confidence stems that essentially never occur inside benign words. These
-// are also matched against a space-stripped version of the message to catch
-// spaced-out evasion like "F U C K". (Kept separate from PROFANITY_STEMS so
-// food terms such as "shiitake" can't trip a space-stripped "shit" match.)
+// Matched against the raw message, because normalizing keeps only a-z.
+const DEVANAGARI_PROFANITY = ["चूतिय", "चुतिय", "मादरचोद", "बहनचोद", "भोसड", "गांडू"];
+
+// High-confidence stems, also matched against runs of single letters to catch
+// spaced-out evasion like "F U C K". Whole words are never joined: doing that
+// turned "a bit chicken" into "abitchicken" and ended the chat.
 const SPACED_EVASION_STEMS = ["fuck", "motherfuck", "asshole", "cunt", "bitch", "nigger", "faggot"];
 
 const LEET_MAP: Record<string, string> = {
@@ -78,10 +94,12 @@ const normalize = (raw: string): string =>
  * positives.
  */
 export const detectChatAbuse = (message: string): boolean => {
+  if (DEVANAGARI_PROFANITY.some((word) => message.normalize("NFC").includes(word))) return true;
+
   const normalized = normalize(message);
   if (!normalized) return false;
 
-  const tokens = normalized.split(" ");
+  const tokens = normalized.split(" ").filter((token) => !BENIGN_WORDS.test(token));
   const tokenHit = tokens.some(
     (token) =>
       PROFANITY_WORDS.includes(token) || PROFANITY_STEMS.some((stem) => token.startsWith(stem)),
@@ -90,8 +108,10 @@ export const detectChatAbuse = (message: string): boolean => {
 
   if (PROFANITY_PHRASES.some((phrase) => normalized.includes(phrase))) return true;
 
-  const despaced = normalized.replace(/ /g, "");
-  return SPACED_EVASION_STEMS.some((stem) => despaced.includes(stem));
+  const spelledOut = (normalized.match(/\b[a-z](?: [a-z]\b)+/g) ?? []).map((run) =>
+    run.replace(/ /g, ""),
+  );
+  return spelledOut.some((word) => SPACED_EVASION_STEMS.some((stem) => word.includes(stem)));
 };
 
 // Firm, polite closing shown when a session is ended because of abuse.

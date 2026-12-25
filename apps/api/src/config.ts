@@ -87,6 +87,7 @@ export type ApiConfig = {
     sessionTtlMs: number;
     temperature: number;
     thinkingBudget: number;
+    topicGuardEnabled: boolean;
   };
 };
 
@@ -190,6 +191,8 @@ export const buildApiConfig = (env: ConfigEnv = process.env): ApiConfig => {
       // single turn burn the whole output budget on thoughts and return an
       // empty reply. 0 disables thinking entirely.
       thinkingBudget: Number(env.CHAT_THINKING_BUDGET ?? 512),
+      // Off switch for the topic check, in case it starts misjudging messages.
+      topicGuardEnabled: env.CHAT_TOPIC_GUARD_ENABLED !== "false",
     },
   };
 
