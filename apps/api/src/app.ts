@@ -55,7 +55,6 @@ export type BuildAppOptions = {
   aiProvider?: AiProvider;
   chatAiProvider?: ChatAiProvider;
   chatTopicGuard?: ChatTopicGuard;
-  chatMemorySavingEnabled?: boolean;
   rewardedAdVerifier?: AdMobRewardedAdVerifier;
   requireRewardedAdServerVerification?: boolean;
   oauthVerifier?: OAuthIdentityVerifier;
@@ -148,16 +147,7 @@ export const buildApp = async (options: BuildAppOptions = {}) => {
   );
   await registerAdminRoutes(app, sql, mealImageStorage);
   await registerCronRoutes(app, sql);
-  await registerChatRoutes(
-    app,
-    repository,
-    chatAiProvider,
-    {
-      ...config.chat,
-      memorySavingEnabled: options.chatMemorySavingEnabled ?? config.chat.memorySavingEnabled,
-    },
-    chatTopicGuard,
-  );
+  await registerChatRoutes(app, repository, chatAiProvider, config.chat, chatTopicGuard);
   await registerNutritionMemoryRoutes(app, repository);
 
   return app;

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
-import { buildApiConfig } from "../config.js";
 import { InMemoryStore } from "../repositories/in-memory-store.js";
 import type { ChatAiProvider, ChatGenerateInput, ChatGenerateResult } from "./chat-ai-provider.js";
 import { emptyNutritionMemory, mergeNutritionMemory } from "./nutritionist-analytics.js";
@@ -43,11 +42,11 @@ const setup = async (
   options: { saving?: boolean; topic?: ChatTopic; repository?: InMemoryStore } = {},
 ) => {
   const repository = options.repository ?? new InMemoryStore();
+  repository.chatMemorySavingEnabled = options.saving ?? true;
   const app = await buildApp({
     repository,
     chatAiProvider: provider,
     chatTopicGuard: { classify: async () => options.topic ?? "allowed" },
-    chatMemorySavingEnabled: options.saving ?? true,
   });
   const started = await app.inject({ method: "POST", url: "/v1/chat/nutritionist/session" });
   const sessionId = started.json().sessionId as string;
@@ -121,7 +120,17 @@ describe("remembering preferences from chat", () => {
       );
       expect((await repository.getUserNutritionMemory()).dietaryPreferences).toEqual([]);
     }
-    expect(buildApiConfig({}).chat.memorySavingEnabled).toBe(false);
+    expect((await new InMemoryStore().getAiChatSettings()).memorySavingEnabled).toBe(false);
+  });
+
+  it("follows the backoffice switch in a chat that is already open", async () => {
+    const { repository, send } = await setup(new RememberingProvider([vegetarian]), {
+      saving: false,
+    });
+    expect((await send(MESSAGE)).json()).not.toHaveProperty("memory");
+
+    repository.chatMemorySavingEnabled = true;
+    expect((await send(MESSAGE)).json().memory.saved).toHaveLength(1);
   });
 
   it("saves nothing when the reply fails or the message is off topic", async () => {

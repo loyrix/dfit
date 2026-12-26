@@ -110,7 +110,7 @@ export default async function AiPage({
           {
             href: `/${project}/ai?section=chat`,
             label: "Chat",
-            detail: "Max turns, session limits",
+            detail: "Session limits, memory",
             active: section === "chat",
           },
           {
@@ -514,6 +514,21 @@ export default async function AiPage({
                 required
               />
             </label>
+            <div>
+              <label className="inline-controls">
+                <input
+                  name="memorySavingEnabled"
+                  type="checkbox"
+                  defaultChecked={settings.memorySavingEnabled}
+                />
+                Save user preferences to memory
+              </label>
+              <p className="muted text-xs mt-2">
+                Lets chat remember diet, foods to avoid and goals, and ask before saving an allergy.
+                Only affects app versions with the memory screen (1.0.3 and later). Turning it off
+                stops new saving from chat; details already saved are kept and still used.
+              </p>
+            </div>
             <input
               className="input"
               name="reason"

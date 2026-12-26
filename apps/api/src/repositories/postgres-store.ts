@@ -3630,11 +3630,12 @@ export class PostgresStore implements AppRepository {
         welcome_message_prompt: string;
         free_max_sessions_per_day: number;
         premium_max_sessions_per_day: number;
+        memory_saving_enabled: boolean;
         updated_by: string | null;
         updated_at: string;
       }[]
     >`
-      select key, max_turns_per_session, welcome_message_prompt, free_max_sessions_per_day, premium_max_sessions_per_day, updated_by, updated_at::text
+      select key, max_turns_per_session, welcome_message_prompt, free_max_sessions_per_day, premium_max_sessions_per_day, memory_saving_enabled, updated_by, updated_at::text
       from ai_chat_settings
       where key = 'default'
       limit 1
@@ -3647,6 +3648,7 @@ export class PostgresStore implements AppRepository {
           "Greet the user warmly and briefly summarize what you see in their data. Keep it under 60 words.",
         freeMaxSessionsPerDay: 1,
         premiumMaxSessionsPerDay: 10,
+        memorySavingEnabled: false,
         updatedAt: new Date().toISOString(),
       };
     }
@@ -3656,6 +3658,7 @@ export class PostgresStore implements AppRepository {
       welcomeMessagePrompt: row.welcome_message_prompt,
       freeMaxSessionsPerDay: row.free_max_sessions_per_day,
       premiumMaxSessionsPerDay: row.premium_max_sessions_per_day,
+      memorySavingEnabled: row.memory_saving_enabled,
       updatedBy: row.updated_by ?? undefined,
       updatedAt: row.updated_at,
     };

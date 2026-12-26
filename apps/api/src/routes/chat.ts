@@ -347,10 +347,11 @@ export const registerChatRoutes = async (
   /** Undefined unless this message may add to the user's memory. */
   const createMemoryCollector = async (
     message: string,
+    savingEnabled: boolean,
     supportsMemory: boolean | undefined,
     log: FastifyBaseLogger,
   ): Promise<NutritionMemoryCollector | undefined> => {
-    if (!chatConfig.memorySavingEnabled || !supportsMemory) return undefined;
+    if (!savingEnabled || !supportsMemory) return undefined;
     try {
       const memory = await repository.getUserNutritionMemory();
       return memory.enabled ? new NutritionMemoryCollector(message, memory) : undefined;
@@ -618,7 +619,12 @@ export const registerChatRoutes = async (
     } else {
       // Run together so the check adds little waiting time. An off-topic answer
       // may be generated, but it is discarded and never sent or stored.
-      memoryCollector = await createMemoryCollector(body.message, body.supportsMemory, request.log);
+      memoryCollector = await createMemoryCollector(
+        body.message,
+        chatSettings.memorySavingEnabled,
+        body.supportsMemory,
+        request.log,
+      );
       const generation = generateReply(session, profile.timezone, timer, memoryCollector);
       // Its failure only matters if the reply is used, so it must not surface as
       // an unhandled rejection when a fixed reply is sent instead.

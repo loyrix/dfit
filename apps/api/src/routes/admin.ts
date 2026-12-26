@@ -780,6 +780,8 @@ const updateChatSettingsSchema = z.object({
   welcomeMessagePrompt: z.string().trim().min(1).max(500),
   freeMaxSessionsPerDay: z.number().int().min(1).max(100),
   premiumMaxSessionsPerDay: z.number().int().min(1).max(1000),
+  // Left out by a backoffice deployed before this setting, which must not reset it.
+  memorySavingEnabled: z.boolean().optional(),
   reason: requiredReasonSchema,
 });
 
@@ -3697,6 +3699,7 @@ type ChatSettingsRow = {
   welcome_message_prompt: string;
   free_max_sessions_per_day: number;
   premium_max_sessions_per_day: number;
+  memory_saving_enabled: boolean;
   updated_by: string | null;
   updated_at: string;
 };
@@ -3707,13 +3710,14 @@ const mapChatSettingsRow = (row: ChatSettingsRow) => ({
   welcomeMessagePrompt: row.welcome_message_prompt,
   freeMaxSessionsPerDay: row.free_max_sessions_per_day,
   premiumMaxSessionsPerDay: row.premium_max_sessions_per_day,
+  memorySavingEnabled: row.memory_saving_enabled,
   updatedBy: row.updated_by ?? undefined,
   updatedAt: row.updated_at,
 });
 
 const loadChatSettings = async (sql: SqlClient) => {
   const [row] = await sql<ChatSettingsRow[]>`
-    select key, max_turns_per_session, welcome_message_prompt, free_max_sessions_per_day, premium_max_sessions_per_day, updated_by, updated_at::text
+    select key, max_turns_per_session, welcome_message_prompt, free_max_sessions_per_day, premium_max_sessions_per_day, memory_saving_enabled, updated_by, updated_at::text
     from ai_chat_settings
     where key = 'default'
     limit 1
@@ -3726,6 +3730,7 @@ const loadChatSettings = async (sql: SqlClient) => {
         "Greet the user warmly and briefly summarize what you see in their data. Keep it under 60 words.",
       freeMaxSessionsPerDay: 1,
       premiumMaxSessionsPerDay: 10,
+      memorySavingEnabled: false,
       updatedAt: new Date().toISOString(),
     };
   }
@@ -3741,7 +3746,7 @@ const updateChatSettings = async (
     const actor = getAdminActor(request) ?? "unknown";
 
     const [beforeRow] = await tx<ChatSettingsRow[]>`
-      select key, max_turns_per_session, welcome_message_prompt, free_max_sessions_per_day, premium_max_sessions_per_day, updated_by, updated_at::text
+      select key, max_turns_per_session, welcome_message_prompt, free_max_sessions_per_day, premium_max_sessions_per_day, memory_saving_enabled, updated_by, updated_at::text
       from ai_chat_settings
       where key = 'default'
       limit 1
@@ -3755,6 +3760,7 @@ const updateChatSettings = async (
             "Greet the user warmly and briefly summarize what you see in their data. Keep it under 60 words.",
           freeMaxSessionsPerDay: 1,
           premiumMaxSessionsPerDay: 10,
+          memorySavingEnabled: false,
           updatedAt: new Date().toISOString(),
         };
 
@@ -3765,10 +3771,11 @@ const updateChatSettings = async (
         welcome_message_prompt = ${input.welcomeMessagePrompt},
         free_max_sessions_per_day = ${input.freeMaxSessionsPerDay},
         premium_max_sessions_per_day = ${input.premiumMaxSessionsPerDay},
+        memory_saving_enabled = coalesce(${input.memorySavingEnabled ?? null}::boolean, memory_saving_enabled),
         updated_by = ${actor},
         updated_at = now()
       where key = 'default'
-      returning key, max_turns_per_session, welcome_message_prompt, free_max_sessions_per_day, premium_max_sessions_per_day, updated_by, updated_at::text
+      returning key, max_turns_per_session, welcome_message_prompt, free_max_sessions_per_day, premium_max_sessions_per_day, memory_saving_enabled, updated_by, updated_at::text
     `;
 
     const after = mapChatSettingsRow(updated);

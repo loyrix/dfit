@@ -1261,6 +1261,9 @@ export class InMemoryStore implements AppRepository {
     return "You are an AI Nutritionist...";
   }
 
+  /** Set from the admin backoffice in production. */
+  chatMemorySavingEnabled = false;
+
   async getAiChatSettings(): Promise<AiChatSettings> {
     return {
       key: "default",
@@ -1269,6 +1272,7 @@ export class InMemoryStore implements AppRepository {
         "Greet the user warmly and briefly summarize what you see in their data. Keep it under 60 words.",
       freeMaxSessionsPerDay: 1,
       premiumMaxSessionsPerDay: 10,
+      memorySavingEnabled: this.chatMemorySavingEnabled,
       updatedAt: new Date().toISOString(),
     };
   }

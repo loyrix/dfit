@@ -27,6 +27,8 @@ export type AiChatSettings = {
   welcomeMessagePrompt: string;
   freeMaxSessionsPerDay: number;
   premiumMaxSessionsPerDay: number;
+  /** Whether chat may save memory, for app versions that support it. */
+  memorySavingEnabled: boolean;
   updatedBy?: string;
   updatedAt: string;
 };

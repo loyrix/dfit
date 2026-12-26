@@ -232,6 +232,7 @@ export async function updateAiChatSettingsAction(formData: FormData) {
       welcomeMessagePrompt: stringValue(formData, "welcomeMessagePrompt"),
       freeMaxSessionsPerDay: numberValue(formData, "freeMaxSessionsPerDay"),
       premiumMaxSessionsPerDay: numberValue(formData, "premiumMaxSessionsPerDay"),
+      memorySavingEnabled: booleanValue(formData, "memorySavingEnabled"),
       reason: stringValue(formData, "reason"),
     },
     { idempotencyKey: readMutationKey(formData), method: "PUT" },

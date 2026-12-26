@@ -1195,14 +1195,15 @@ pnpm mobile:analyze
   `properties`, and the declarations go out with every message.
 - **Limited lists carry `hasMore`,** so `count` is never presented as a complete total when it is not.
 - **One message makes at most three model calls** (`MAX_TOOL_ROUNDS` in `routes/chat.ts`).
-- **Deploy order for the memory switch:** apply `add_nutrition_memory_switch` before the API that reads it.
+- **Deploy order for the memory switches:** apply `add_nutrition_memory_switch` (the user's own) and
+  `add_chat_memory_saving_setting` (the backoffice one) before the API that reads them.
 
 ### Saving Memory From Chat
 
 Saving is off by default. It needs all three:
 
-1. `CHAT_MEMORY_SAVING_ENABLED=true` on the API. Set it once an app version with the memory screen is
-   released.
+1. **Save user preferences to memory** switched on in the backoffice, under AI → Chat
+   (`ai_chat_settings.memory_saving_enabled`). It applies from the next message, without a deploy.
 2. `supportsMemory: true` on the chat message. Only send it from app versions where the user can see,
    confirm and delete what is stored.
 3. The user has not switched memory off (`enabled`).

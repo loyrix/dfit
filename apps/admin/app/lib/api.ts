@@ -362,6 +362,7 @@ export type AiChatSettings = {
   welcomeMessagePrompt: string;
   freeMaxSessionsPerDay: number;
   premiumMaxSessionsPerDay: number;
+  memorySavingEnabled: boolean;
   updatedBy?: string;
   updatedAt: string;
 };
