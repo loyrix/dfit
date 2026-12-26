@@ -14,6 +14,7 @@ export const logmyplateSource: ProjectSource = {
   nav: {
     primary: [
       { href: "/", label: "Overview" },
+      { href: "/subscriptions", label: "Revenue" },
       { href: "/cost", label: "AI Usage" },
       { href: "/conversions", label: "Conversion" },
       { href: "/scans", label: "Scan Sessions" },

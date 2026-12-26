@@ -371,6 +371,12 @@ export const registerAdminRoutes = async (
     return { settings };
   });
 
+  app.get("/admin/subscriptions", { preHandler: requireAdmin }, async (request, reply) => {
+    if (!sql) return reply.status(503).send({ error: "database_unavailable" });
+    const query = adminSubscriptionsQuerySchema.parse(request.query ?? {});
+    return loadAdminSubscriptions(sql, query);
+  });
+
   app.get("/admin/ai/chat-usage", { preHandler: requireAdmin }, async (request, reply) => {
     if (!sql) return reply.status(503).send({ error: "database_unavailable" });
     const query = adminChatUsageQuerySchema.parse(request.query ?? {});
@@ -540,6 +546,11 @@ const adminPaginationQuerySchema = z.object({
 
 const adminChatUsageQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
+const adminSubscriptionsQuerySchema = z.object({
+  environment: z.enum(["production", "sandbox"]).default("production"),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
 });
 
 const adminUserSearchQuerySchema = adminPaginationQuerySchema.extend({
@@ -1489,6 +1500,205 @@ const loadAdminChatUsage = async (
       activeDays: row.active_days,
       firstUsedAt: row.first_used_at,
       lastUsedAt: row.last_used_at,
+    })),
+  };
+};
+
+type AdminSubscriptionTotalsRow = {
+  payments: number;
+  paying_users: number;
+  gross_usd: number;
+  refunded_usd: number;
+  net_usd: number;
+  unknown_price: number;
+  unknown_net: number;
+};
+
+type AdminSubscriptionPaymentRow = {
+  event_id: string;
+  profile_id: string | null;
+  email: string | null;
+  display_name: string | null;
+  event_type: string;
+  product_id: string | null;
+  store: string | null;
+  country: string | null;
+  currency: string | null;
+  charged: number | null;
+  price_usd: number | null;
+  tax_usd: number | null;
+  store_fee_usd: number | null;
+  net_usd: number | null;
+  paid_at: string;
+  expires_at: string | null;
+};
+
+type AdminSubscriberRow = {
+  profile_id: string;
+  email: string | null;
+  display_name: string | null;
+  product_id: string | null;
+  store: string | null;
+  status: string;
+  active: boolean;
+  will_renew: boolean | null;
+  started_at: string | null;
+  ends_at: string | null;
+  paid_usd: number;
+};
+
+/**
+ * Subscription payments and subscribers, from the RevenueCat events we store.
+ *
+ * RevenueCat reports `price` in USD, negative for refunds, which arrive as a
+ * CANCELLATION. Events such as EXPIRATION also carry a price field but move no
+ * money, so only payment and refund events are counted. Tax and store fee are
+ * RevenueCat's estimates; when either is missing the net is left unknown rather
+ * than guessed. Test purchases are kept apart from real ones.
+ */
+const loadAdminSubscriptions = async (
+  sql: SqlClient,
+  query: z.infer<typeof adminSubscriptionsQuerySchema>,
+) => {
+  const payments = sql`
+    select
+      event_id, profile_id, event_type, product_id, store, expiration_at,
+      detail->>'country_code' as country,
+      detail->>'currency' as currency,
+      (detail->>'price_in_purchased_currency')::float8 as charged,
+      price_usd,
+      price_usd * (detail->>'tax_percentage')::float8 as tax_usd,
+      price_usd * (detail->>'commission_percentage')::float8 as store_fee_usd,
+      price_usd * (
+        1 - (detail->>'tax_percentage')::float8 - (detail->>'commission_percentage')::float8
+      ) as net_usd,
+      -- A refund keeps the original purchase date, so use when it happened.
+      case
+        when price_usd < 0
+          then coalesce(to_timestamp((detail->>'event_timestamp_ms')::float8 / 1000), received_at)
+        else coalesce(purchased_at, received_at)
+      end as paid_at
+    from (
+      select
+        subscription_events.*,
+        raw_payload->'event' as detail,
+        (raw_payload->'event'->>'price')::float8 as price_usd
+      from subscription_events
+      where lower(coalesce(environment, 'production')) = ${query.environment}
+    ) events
+    where (
+      event_type in ('INITIAL_PURCHASE', 'RENEWAL', 'NON_RENEWING_PURCHASE', 'REFUND_REVERSED')
+      and (price_usd is null or price_usd > 0)
+    ) or price_usd < 0
+  `;
+  const identity = sql`
+    left join lateral (
+      select account_identities.email, account_identities.display_name
+      from account_identities
+      where account_identities.profile_id = profiles.id
+      order by account_identities.updated_at desc, account_identities.created_at desc
+      limit 1
+    ) identity on true
+  `;
+
+  const [[totals], rows, subscribers] = await Promise.all([
+    sql<AdminSubscriptionTotalsRow[]>`
+      with payments as (${payments})
+      select
+        count(*) filter (where price_usd > 0)::int as payments,
+        count(distinct profile_id) filter (where price_usd > 0)::int as paying_users,
+        coalesce(sum(price_usd) filter (where price_usd > 0), 0)::float8 as gross_usd,
+        coalesce(-sum(price_usd) filter (where price_usd < 0), 0)::float8 as refunded_usd,
+        coalesce(sum(net_usd), 0)::float8 as net_usd,
+        count(*) filter (where price_usd is null)::int as unknown_price,
+        count(*) filter (where price_usd is not null and net_usd is null)::int as unknown_net
+      from payments
+    `,
+    sql<AdminSubscriptionPaymentRow[]>`
+      with payments as (${payments})
+      select
+        payments.event_id,
+        payments.profile_id::text,
+        coalesce(identity.email, profiles.email) as email,
+        identity.display_name,
+        payments.event_type, payments.product_id, payments.store, payments.country,
+        payments.currency, payments.charged, payments.price_usd, payments.tax_usd,
+        payments.store_fee_usd, payments.net_usd,
+        payments.paid_at::text,
+        payments.expiration_at::text as expires_at
+      from payments
+      left join profiles on profiles.id = payments.profile_id
+      ${identity}
+      order by payments.paid_at desc, payments.event_id
+      limit ${query.limit}
+    `,
+    sql<AdminSubscriberRow[]>`
+      with payments as (${payments})
+      select
+        profiles.id::text as profile_id,
+        coalesce(identity.email, profiles.email) as email,
+        identity.display_name,
+        entitlements.product_id, entitlements.store, entitlements.status,
+        (
+          entitlements.status in ('active', 'cancelled', 'billing_issue')
+          and coalesce(entitlements.current_period_end > now(), true)
+        ) as active,
+        entitlements.will_renew,
+        entitlements.current_period_start::text as started_at,
+        entitlements.current_period_end::text as ends_at,
+        coalesce(paid.usd, 0)::float8 as paid_usd
+      from profile_subscription_entitlements entitlements
+      join profiles on profiles.id = entitlements.profile_id
+      left join (
+        select profile_id, sum(price_usd) as usd from payments group by profile_id
+      ) paid on paid.profile_id = profiles.id
+      ${identity}
+      where lower(coalesce(entitlements.environment, 'production')) = ${query.environment}
+      order by paid_usd desc, active desc, entitlements.current_period_start desc nulls last
+      limit ${query.limit}
+    `,
+  ]);
+
+  return {
+    totals: {
+      payments: totals?.payments ?? 0,
+      payingUsers: totals?.paying_users ?? 0,
+      grossUsd: totals?.gross_usd ?? 0,
+      refundedUsd: totals?.refunded_usd ?? 0,
+      netUsd: totals?.net_usd ?? 0,
+      unknownPrice: totals?.unknown_price ?? 0,
+      unknownNet: totals?.unknown_net ?? 0,
+    },
+    payments: rows.map((row) => ({
+      eventId: row.event_id,
+      profileId: row.profile_id,
+      email: row.email,
+      displayName: row.display_name,
+      type: row.event_type,
+      productId: row.product_id,
+      store: row.store,
+      country: row.country,
+      currency: row.currency,
+      charged: row.charged,
+      priceUsd: row.price_usd,
+      taxUsd: row.tax_usd,
+      storeFeeUsd: row.store_fee_usd,
+      netUsd: row.net_usd,
+      paidAt: row.paid_at,
+      expiresAt: row.expires_at,
+    })),
+    subscribers: subscribers.map((row) => ({
+      profileId: row.profile_id,
+      email: row.email,
+      displayName: row.display_name,
+      productId: row.product_id,
+      store: row.store,
+      status: row.status,
+      active: row.active,
+      willRenew: row.will_renew,
+      startedAt: row.started_at,
+      endsAt: row.ends_at,
+      paidUsd: row.paid_usd,
     })),
   };
 };

@@ -392,6 +392,49 @@ export type AiChatUsage = {
   }>;
 };
 
+export type AdminSubscriptions = {
+  totals: {
+    payments: number;
+    payingUsers: number;
+    grossUsd: number;
+    refundedUsd: number;
+    netUsd: number;
+    unknownPrice: number;
+    unknownNet: number;
+  };
+  payments: Array<{
+    eventId: string;
+    profileId: string | null;
+    email: string | null;
+    displayName: string | null;
+    type: string;
+    productId: string | null;
+    store: string | null;
+    country: string | null;
+    currency: string | null;
+    charged: number | null;
+    priceUsd: number | null;
+    taxUsd: number | null;
+    storeFeeUsd: number | null;
+    netUsd: number | null;
+    paidAt: string;
+    expiresAt: string | null;
+  }>;
+  subscribers: Array<{
+    profileId: string;
+    email: string | null;
+    displayName: string | null;
+    productId: string | null;
+    store: string | null;
+    status: string;
+    active: boolean;
+    willRenew: boolean | null;
+    startedAt: string | null;
+    endsAt: string | null;
+    paidUsd: number;
+  }>;
+};
+
 export type AiScanConfig = {
   thinkingBudget: number;
 };

@@ -300,6 +300,8 @@ describe("LogMyPlate API", () => {
     // unauthenticated caller must never reach it.
     const blocked = await app.inject({ method: "GET", url: "/admin/ai/chat-usage" });
     expect(blocked.statusCode).toBe(401);
+    const revenue = await app.inject({ method: "GET", url: "/admin/subscriptions" });
+    expect(revenue.statusCode).toBe(401);
 
     if (previousUsername === undefined) {
       delete process.env.ADMIN_DASHBOARD_USERNAME;
