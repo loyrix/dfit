@@ -88,6 +88,7 @@ export type ApiConfig = {
     temperature: number;
     thinkingBudget: number;
     topicGuardEnabled: boolean;
+    memorySavingEnabled: boolean;
   };
 };
 
@@ -193,6 +194,8 @@ export const buildApiConfig = (env: ConfigEnv = process.env): ApiConfig => {
       thinkingBudget: Number(env.CHAT_THINKING_BUDGET ?? 512),
       // Off switch for the topic check, in case it starts misjudging messages.
       topicGuardEnabled: env.CHAT_TOPIC_GUARD_ENABLED !== "false",
+      // Off until an app version with the memory screen is released.
+      memorySavingEnabled: env.CHAT_MEMORY_SAVING_ENABLED === "true",
     },
   };
 

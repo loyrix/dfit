@@ -1,6 +1,15 @@
 import type { MealSummary } from "@logmyplate/domain";
+import {
+  NUTRITION_MEMORY_MAX_ENTRIES,
+  NUTRITION_MEMORY_MAX_ENTRY_LENGTH,
+  NUTRITION_MEMORY_MAX_NEW_ENTRIES,
+  type NutritionMemoryCategory,
+  type NutritionMemoryEntry,
+} from "@logmyplate/contracts";
 import type {
+  AddNutritionMemoryEntriesResult,
   NutritionTrendsSummary,
+  UpsertUserNutritionMemoryInput,
   UserNutritionMemory,
 } from "../repositories/app-repository.js";
 
@@ -15,18 +24,23 @@ export type DailyMealTypeBucket = {
   fiberG: number;
 };
 
-const MAX_MEMORY_ENTRIES = 20;
-const MAX_MEMORY_ENTRY_LENGTH = 120;
+export const emptyNutritionMemory = (): UserNutritionMemory => ({
+  enabled: true,
+  dietaryPreferences: [],
+  allergies: [],
+  dislikedFoods: [],
+  coachingNotes: [],
+});
 
 export const sanitizeMemoryList = (
   values: readonly string[] | undefined,
-  maxEntries = MAX_MEMORY_ENTRIES,
+  maxEntries = NUTRITION_MEMORY_MAX_ENTRIES,
 ): string[] => {
   if (!values) return [];
   const seen = new Set<string>();
   const cleaned: string[] = [];
   for (const raw of values) {
-    const trimmed = raw.replace(/\s+/g, " ").trim().slice(0, MAX_MEMORY_ENTRY_LENGTH);
+    const trimmed = raw.replace(/\s+/g, " ").trim().slice(0, NUTRITION_MEMORY_MAX_ENTRY_LENGTH);
     if (!trimmed) continue;
     const key = trimmed.toLowerCase();
     if (seen.has(key)) continue;
@@ -47,11 +61,73 @@ export const mergeNutritionMemory = (
 ): Omit<UserNutritionMemory, "updatedAt"> => {
   const union = (a: string[], b: string[]) => sanitizeMemoryList([...a, ...b], Infinity);
   return {
+    // Off on either side stays off: linking must not undo a privacy choice.
+    enabled: target.enabled && source.enabled,
     dietaryPreferences: union(target.dietaryPreferences, source.dietaryPreferences),
     allergies: union(target.allergies, source.allergies),
     dislikedFoods: union(target.dislikedFoods, source.dislikedFoods),
     coachingNotes: union(target.coachingNotes, source.coachingNotes),
   };
+};
+
+export const applyNutritionMemoryUpdate = (
+  current: UserNutritionMemory,
+  input: UpsertUserNutritionMemoryInput,
+): UserNutritionMemory => {
+  const list = (next: string[] | undefined, existing: string[]) =>
+    next === undefined ? existing : sanitizeMemoryList(next);
+  return {
+    enabled: input.enabled ?? current.enabled,
+    dietaryPreferences: list(input.dietaryPreferences, current.dietaryPreferences),
+    allergies: list(input.allergies, current.allergies),
+    dislikedFoods: list(input.dislikedFoods, current.dislikedFoods),
+    coachingNotes: list(input.coachingNotes, current.coachingNotes),
+  };
+};
+
+const MEMORY_LIST_BY_CATEGORY = {
+  dietary_preference: "dietaryPreferences",
+  allergy: "allergies",
+  disliked_food: "dislikedFoods",
+  coaching_note: "coachingNotes",
+} as const satisfies Record<NutritionMemoryCategory, keyof UserNutritionMemory>;
+
+export const isInNutritionMemory = (
+  memory: UserNutritionMemory,
+  entry: NutritionMemoryEntry,
+): boolean => {
+  const [value] = sanitizeMemoryList([entry.value]);
+  return memory[MEMORY_LIST_BY_CATEGORY[entry.category]].some(
+    (existing) => existing.toLowerCase() === value?.toLowerCase(),
+  );
+};
+
+export const addEntriesToNutritionMemory = (
+  current: UserNutritionMemory,
+  entries: readonly NutritionMemoryEntry[],
+): AddNutritionMemoryEntriesResult => {
+  const memory: UserNutritionMemory = {
+    ...current,
+    dietaryPreferences: [...current.dietaryPreferences],
+    allergies: [...current.allergies],
+    dislikedFoods: [...current.dislikedFoods],
+    coachingNotes: [...current.coachingNotes],
+  };
+  const added: NutritionMemoryEntry[] = [];
+  const rejected: NutritionMemoryEntry[] = [];
+
+  for (const entry of entries) {
+    const [value] = sanitizeMemoryList([entry.value]);
+    if (!value || isInNutritionMemory(memory, entry)) continue;
+    const list = memory[MEMORY_LIST_BY_CATEGORY[entry.category]];
+    if (list.length >= NUTRITION_MEMORY_MAX_NEW_ENTRIES) {
+      rejected.push(entry);
+      continue;
+    }
+    list.push(value);
+    added.push({ category: entry.category, value });
+  }
+  return { memory, added, rejected };
 };
 
 export const hasNutritionMemory = (memory: UserNutritionMemory | undefined): boolean =>

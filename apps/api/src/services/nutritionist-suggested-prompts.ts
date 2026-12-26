@@ -3,18 +3,21 @@ import type { NutritionistContext } from "./nutritionist-context.js";
 /** "Non-veg", "not vegetarian" and similar must not read as a vegetarian diet. */
 const NEGATED_DIET = /\b(?:non|not|no)[\s-]*(?:an?\s+)?veg/;
 
-const buildDietQualifiedMealPrompt = (context: NutritionistContext): string => {
+const dietFrom = (context: NutritionistContext): "vegan" | "vegetarian" | undefined => {
   const prefs = (context.userMemory?.dietaryPreferences ?? [])
     .map((p) => p.toLowerCase())
     .filter((p) => !NEGATED_DIET.test(p));
   if (prefs.some((p) => /\bvegan\b/.test(p))) {
-    return "Suggest a high-protein vegan breakfast";
+    return "vegan";
   }
   if (prefs.some((p) => /\bveg(?:etarian)?\b/.test(p))) {
-    return "Suggest a high-protein vegetarian breakfast";
+    return "vegetarian";
   }
-  return "Suggest a high-protein Indian breakfast";
+  return undefined;
 };
+
+const buildDietQualifiedMealPrompt = (context: NutritionistContext): string =>
+  `Suggest a high-protein ${dietFrom(context) ?? "Indian"} breakfast`;
 
 export const generateSuggestedPrompts = (context: NutritionistContext): string[] => {
   const prompts: string[] = [];
@@ -93,7 +96,8 @@ export const generateFollowUpSuggestions = (
     suggestions.push("How's my weekly balance looking?");
   }
 
-  suggestions.push("Suggest healthier alternatives for my meals");
+  const diet = dietFrom(context);
+  suggestions.push(`Suggest healthier ${diet ? `${diet} ` : ""}alternatives for my meals`);
 
   return suggestions.slice(0, 3);
 };

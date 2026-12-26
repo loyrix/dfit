@@ -1,3 +1,4 @@
+import type { NutritionMemoryEntry } from "@logmyplate/contracts";
 import type {
   FoodRecord,
   FoodSearchResult,
@@ -327,6 +328,8 @@ export type DailyMealAggregate = {
 };
 
 export type UserNutritionMemory = {
+  /** When false, nothing is saved from chat and stored entries are not used. */
+  enabled: boolean;
   dietaryPreferences: string[];
   allergies: string[];
   dislikedFoods: string[];
@@ -335,6 +338,14 @@ export type UserNutritionMemory = {
 };
 
 export type UpsertUserNutritionMemoryInput = Partial<Omit<UserNutritionMemory, "updatedAt">>;
+
+export type AddNutritionMemoryEntriesResult = {
+  memory: UserNutritionMemory;
+  /** Entries that were new. Ones already stored are left out. */
+  added: NutritionMemoryEntry[];
+  /** Entries refused because their list is full. */
+  rejected: NutritionMemoryEntry[];
+};
 
 export type NutritionTrendsInput = {
   fromDate: string;
@@ -485,6 +496,11 @@ export interface AppRepository {
   searchMealHistory(input: SearchMealHistoryInput): Promise<MealSummary[]>;
   getUserNutritionMemory(): Promise<UserNutritionMemory>;
   upsertUserNutritionMemory(input: UpsertUserNutritionMemoryInput): Promise<UserNutritionMemory>;
+  addNutritionMemoryEntries(
+    entries: NutritionMemoryEntry[],
+  ): Promise<AddNutritionMemoryEntriesResult>;
+  /** Removes every entry, including copies kept with past chats. The on/off choice stays. */
+  clearUserNutritionMemory(): Promise<void>;
   getMeal(mealId: string): Promise<MealSummary | undefined>;
   getMealDeletionPlan(mealId: string): Promise<MealDeletionPlan | undefined>;
   deleteMeal(mealId: string): Promise<boolean>;

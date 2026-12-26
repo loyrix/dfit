@@ -746,6 +746,103 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorWithMessage"
 
+  /v1/chat/nutritionist/memory:
+    get:
+      tags: [Profile]
+      summary: Get what the AI Nutritionist remembers
+      description: Returns the current profile's saved food preferences, allergies, disliked foods and goals.
+      security:
+        - bearerAuth: []
+        - installId: []
+        - {}
+      responses:
+        "200":
+          description: Current memory. Lists are empty when nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NutritionMemoryEnvelope"
+    patch:
+      tags: [Profile]
+      summary: Edit or switch off memory
+      description: |
+        Each list that is sent replaces the stored one; lists left out are unchanged.
+        While `enabled` is false nothing is saved from chat and stored entries are not used.
+        Safe to repeat. No Idempotency-Key is needed.
+      security:
+        - bearerAuth: []
+        - installId: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateNutritionMemoryRequest"
+      responses:
+        "200":
+          description: Updated memory.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NutritionMemoryEnvelope"
+        "400":
+          description: Invalid or empty update.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorWithMessage"
+    delete:
+      tags: [Profile]
+      summary: Delete everything remembered
+      description: |
+        Removes every entry, including copies kept with past chats. Chat messages are not
+        changed. The on/off choice is kept. No Idempotency-Key is needed.
+      security:
+        - bearerAuth: []
+        - installId: []
+        - {}
+      responses:
+        "204":
+          description: Memory deleted.
+
+  /v1/chat/nutritionist/memory/entries:
+    post:
+      tags: [Profile]
+      summary: Add one entry to memory
+      description: |
+        Also used to store an allergy after the user confirms it. Adding an entry that is
+        already stored changes nothing. No Idempotency-Key is needed.
+      security:
+        - bearerAuth: []
+        - installId: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NutritionMemoryEntry"
+      responses:
+        "200":
+          description: Updated memory.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NutritionMemoryEnvelope"
+        "400":
+          description: Invalid entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorWithMessage"
+        "409":
+          description: The list is full.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorWithMessage"
+
   /v1/journal/today:
     get:
       tags: [Journal]
@@ -1658,6 +1755,90 @@ components:
         healthTarget:
           nullable: true
           $ref: "#/components/schemas/HealthTarget"
+
+    NutritionMemoryEntry:
+      type: object
+      required: [category, value]
+      properties:
+        category:
+          type: string
+          enum: [dietary_preference, allergy, disliked_food, coaching_note]
+        value:
+          type: string
+          minLength: 1
+          maxLength: 120
+
+    UpdateNutritionMemoryRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        dietaryPreferences:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 120
+        allergies:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 120
+        dislikedFoods:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 120
+        coachingNotes:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 120
+
+    NutritionMemoryEnvelope:
+      type: object
+      required: [memory]
+      properties:
+        memory:
+          type: object
+          required:
+            [enabled, dietaryPreferences, allergies, dislikedFoods, coachingNotes, updatedAt]
+          properties:
+            enabled:
+              type: boolean
+            dietaryPreferences:
+              type: array
+              maxItems: 100
+              items:
+                type: string
+                maxLength: 120
+            allergies:
+              type: array
+              maxItems: 100
+              items:
+                type: string
+                maxLength: 120
+            dislikedFoods:
+              type: array
+              maxItems: 100
+              items:
+                type: string
+                maxLength: 120
+            coachingNotes:
+              type: array
+              maxItems: 100
+              items:
+                type: string
+                maxLength: 120
+            updatedAt:
+              type: string
+              format: date-time
+              nullable: true
 
     EmailAuthRequest:
       type: object

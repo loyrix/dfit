@@ -6,6 +6,7 @@ import {
   chatHistoryResponseSchema,
   createChatSessionRequestSchema,
   deleteChatSessionsRequestSchema,
+  type ChatMemoryUpdate,
 } from "@logmyplate/contracts";
 import type { AppRepository } from "../repositories/app-repository.js";
 import {
@@ -51,6 +52,11 @@ import {
   type ChatTopicGuard,
   type ChatTopicInput,
 } from "../services/nutritionist-topic-guard.js";
+import {
+  NutritionMemoryCollector,
+  REMEMBER_PREFERENCE_TOOL,
+  REMEMBER_PREFERENCE_TOOL_NAME,
+} from "../services/nutritionist-memory-tool.js";
 import { currentRequestIdentity } from "../request-context.js";
 import { createRouteTimer } from "./route-timing.js";
 
@@ -338,12 +344,51 @@ export const registerChatRoutes = async (
       : { content: CHAT_OFF_TOPIC_MESSAGE, endSession: false };
   };
 
+  /** Undefined unless this message may add to the user's memory. */
+  const createMemoryCollector = async (
+    message: string,
+    supportsMemory: boolean | undefined,
+    log: FastifyBaseLogger,
+  ): Promise<NutritionMemoryCollector | undefined> => {
+    if (!chatConfig.memorySavingEnabled || !supportsMemory) return undefined;
+    try {
+      const memory = await repository.getUserNutritionMemory();
+      return memory.enabled ? new NutritionMemoryCollector(message, memory) : undefined;
+    } catch {
+      log.warn("nutrition memory could not be read; replying without saving");
+      return undefined;
+    }
+  };
+
+  /** Runs after the reply is final. A failed save must not cost the user their reply. */
+  const saveCollectedMemory = async (
+    collector: NutritionMemoryCollector,
+    log: FastifyBaseLogger,
+  ): Promise<ChatMemoryUpdate | undefined> => {
+    const { saved, needsConfirmation } = collector.result();
+    let added: ChatMemoryUpdate["saved"] = [];
+    if (saved.length > 0) {
+      try {
+        added = (await repository.addNutritionMemoryEntries(saved)).added;
+      } catch {
+        // The error is left out of the log: it could carry the user's preferences.
+        log.error({ entryCount: saved.length }, "nutrition memory could not be saved");
+      }
+    }
+    if (added.length === 0 && needsConfirmation.length === 0) return undefined;
+    return { saved: added, needsConfirmation };
+  };
+
   /** Generates one reply, running any lookup tools the model asks for. */
   const generateReply = async (
     session: ActiveChatSession,
     timezone: string,
     timer: ReturnType<typeof createRouteTimer>,
+    memoryCollector?: NutritionMemoryCollector,
   ) => {
+    const tools = memoryCollector
+      ? [...NUTRITIONIST_READ_TOOLS, REMEMBER_PREFERENCE_TOOL]
+      : NUTRITIONIST_READ_TOOLS;
     let result: ChatGenerateResult | null = null;
     let inputTokens: number | undefined;
     let outputTokens: number | undefined;
@@ -374,7 +419,7 @@ export const registerChatRoutes = async (
             maxOutputTokens: chatConfig.maxOutputTokens,
             temperature: chatConfig.temperature,
             thinkingBudget: chatConfig.thinkingBudget,
-            tools: NUTRITIONIST_READ_TOOLS,
+            tools,
             toolMode: isFinalRound ? "NONE" : "AUTO",
             remainingBudgetMs,
           }),
@@ -414,13 +459,15 @@ export const registerChatRoutes = async (
       const toolOutputs = await timer.measure(`toolsRound${round + 1}`, () =>
         Promise.all(
           calls.map((call) =>
-            executeNutritionistTool({
-              name: call.name,
-              args: call.args,
-              repository,
-              timezone,
-              dailyCalorieTarget: session.context.profile.dailyCalorieTarget,
-            }),
+            memoryCollector && call.name === REMEMBER_PREFERENCE_TOOL_NAME
+              ? memoryCollector.collect(call.args)
+              : executeNutritionistTool({
+                  name: call.name,
+                  args: call.args,
+                  repository,
+                  timezone,
+                  dailyCalorieTarget: session.context.profile.dailyCalorieTarget,
+                }),
           ),
         ),
       );
@@ -541,6 +588,7 @@ export const registerChatRoutes = async (
     let toolRounds = 0;
     let toolNames: string[] = [];
     let topic: ChatTopic = "allowed";
+    let memoryCollector: NutritionMemoryCollector | undefined;
 
     const session = activeSession;
     const previousReply = [...session.messages]
@@ -570,7 +618,8 @@ export const registerChatRoutes = async (
     } else {
       // Run together so the check adds little waiting time. An off-topic answer
       // may be generated, but it is discarded and never sent or stored.
-      const generation = generateReply(session, profile.timezone, timer);
+      memoryCollector = await createMemoryCollector(body.message, body.supportsMemory, request.log);
+      const generation = generateReply(session, profile.timezone, timer, memoryCollector);
       // Its failure only matters if the reply is used, so it must not surface as
       // an unhandled rejection when a fixed reply is sent instead.
       generation.catch(() => undefined);
@@ -672,6 +721,11 @@ export const registerChatRoutes = async (
       }),
     );
 
+    const collector = topic === "allowed" ? memoryCollector : undefined;
+    const memoryUpdate = collector
+      ? await timer.measure("saveMemory", () => saveCollectedMemory(collector, request.log))
+      : undefined;
+
     if (turnNumber >= activeSession.maxTurns || shouldEndSession) {
       await timer.measure("closeSession", () =>
         repository.closeChatSession(activeSession.dbSessionId, turnNumber),
@@ -712,6 +766,7 @@ export const registerChatRoutes = async (
         createdAt: new Date().toISOString(),
       },
       suggestedFollowUps,
+      ...(memoryUpdate ? { memory: memoryUpdate } : {}),
       usage: {
         turnNumber: activeSession.turnCount,
         maxTurns: activeSession.maxTurns,

@@ -22,6 +22,7 @@ import { registerSubscriptionRoutes } from "./routes/subscriptions.js";
 import { registerAdminRoutes } from "./routes/admin.js";
 import { registerCronRoutes } from "./routes/cron.js";
 import { registerChatRoutes } from "./routes/chat.js";
+import { registerNutritionMemoryRoutes } from "./routes/nutrition-memory.js";
 import { config, type ApiConfig } from "./config.js";
 import { createAiProvider, type AiProvider } from "./services/ai-provider.js";
 import { createChatAiProvider, type ChatAiProvider } from "./services/chat-ai-provider.js";
@@ -54,6 +55,7 @@ export type BuildAppOptions = {
   aiProvider?: AiProvider;
   chatAiProvider?: ChatAiProvider;
   chatTopicGuard?: ChatTopicGuard;
+  chatMemorySavingEnabled?: boolean;
   rewardedAdVerifier?: AdMobRewardedAdVerifier;
   requireRewardedAdServerVerification?: boolean;
   oauthVerifier?: OAuthIdentityVerifier;
@@ -146,7 +148,17 @@ export const buildApp = async (options: BuildAppOptions = {}) => {
   );
   await registerAdminRoutes(app, sql, mealImageStorage);
   await registerCronRoutes(app, sql);
-  await registerChatRoutes(app, repository, chatAiProvider, config.chat, chatTopicGuard);
+  await registerChatRoutes(
+    app,
+    repository,
+    chatAiProvider,
+    {
+      ...config.chat,
+      memorySavingEnabled: options.chatMemorySavingEnabled ?? config.chat.memorySavingEnabled,
+    },
+    chatTopicGuard,
+  );
+  await registerNutritionMemoryRoutes(app, repository);
 
   return app;
 };

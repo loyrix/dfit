@@ -1,3 +1,4 @@
+import type { NutritionMemoryEntry } from "@logmyplate/contracts";
 import {
   createHash,
   randomBytes,
@@ -60,6 +61,7 @@ import type {
   AiChatSettings,
   UserNutritionMemory,
   UpsertUserNutritionMemoryInput,
+  AddNutritionMemoryEntriesResult,
   NutritionTrendsInput,
   NutritionTrendsSummary,
   FrequentFoodsInput,
@@ -75,8 +77,10 @@ import {
 } from "../services/nutritionist-dates.js";
 import {
   buildNutritionTrendsFromBuckets,
+  addEntriesToNutritionMemory,
+  applyNutritionMemoryUpdate,
+  emptyNutritionMemory,
   mergeNutritionMemory,
-  sanitizeMemoryList,
   type DailyMealTypeBucket,
 } from "../services/nutritionist-analytics.js";
 
@@ -2907,108 +2911,99 @@ export class PostgresStore implements AppRepository {
 
   async getUserNutritionMemory(): Promise<UserNutritionMemory> {
     const profile = await this.getProfile();
-    const [row] = await this.sql<
-      {
-        dietary_preferences: string[];
-        allergies: string[];
-        disliked_foods: string[];
-        coaching_notes: string[];
-        updated_at: string;
-      }[]
-    >`
-      select
-        dietary_preferences,
-        allergies,
-        disliked_foods,
-        coaching_notes,
-        updated_at::text as updated_at
-      from user_nutrition_memory
-      where profile_id = ${profile.id}
-      limit 1
-    `;
-
-    if (!row) {
-      return {
-        dietaryPreferences: [],
-        allergies: [],
-        dislikedFoods: [],
-        coachingNotes: [],
-      };
-    }
-
-    return {
-      dietaryPreferences: row.dietary_preferences ?? [],
-      allergies: row.allergies ?? [],
-      dislikedFoods: row.disliked_foods ?? [],
-      coachingNotes: row.coaching_notes ?? [],
-      updatedAt: row.updated_at,
-    };
+    return (await this.selectNutritionMemory(this.sql, profile.id)) ?? emptyNutritionMemory();
   }
 
   async upsertUserNutritionMemory(
     input: UpsertUserNutritionMemoryInput,
   ): Promise<UserNutritionMemory> {
     const profile = await this.getProfile();
-    const existing = await this.getUserNutritionMemory();
-    const nextDietaryPreferences =
-      input.dietaryPreferences !== undefined
-        ? sanitizeMemoryList(input.dietaryPreferences)
-        : existing.dietaryPreferences;
-    const nextAllergies =
-      input.allergies !== undefined ? sanitizeMemoryList(input.allergies) : existing.allergies;
-    const nextDislikedFoods =
-      input.dislikedFoods !== undefined
-        ? sanitizeMemoryList(input.dislikedFoods)
-        : existing.dislikedFoods;
-    const nextCoachingNotes =
-      input.coachingNotes !== undefined
-        ? sanitizeMemoryList(input.coachingNotes)
-        : existing.coachingNotes;
+    return this.sql.begin(async (tx) => {
+      const current = await this.lockNutritionMemory(tx, profile.id);
+      return this.saveNutritionMemory(tx, profile.id, applyNutritionMemoryUpdate(current, input));
+    });
+  }
 
-    const [row] = await this.sql<
-      {
-        dietary_preferences: string[];
-        allergies: string[];
-        disliked_foods: string[];
-        coaching_notes: string[];
-        updated_at: string;
-      }[]
-    >`
-      insert into user_nutrition_memory (
-        profile_id,
-        dietary_preferences,
+  async addNutritionMemoryEntries(
+    entries: NutritionMemoryEntry[],
+  ): Promise<AddNutritionMemoryEntriesResult> {
+    const profile = await this.getProfile();
+    return this.sql.begin(async (tx) => {
+      const current = await this.lockNutritionMemory(tx, profile.id);
+      const result = addEntriesToNutritionMemory(current, entries);
+      if (result.added.length === 0) return result;
+      return { ...result, memory: await this.saveNutritionMemory(tx, profile.id, result.memory) };
+    });
+  }
+
+  async clearUserNutritionMemory(): Promise<void> {
+    const profile = await this.getProfile();
+    await this.sql.begin(async (tx) => {
+      const current = await this.lockNutritionMemory(tx, profile.id);
+      await this.saveNutritionMemory(tx, profile.id, {
+        ...emptyNutritionMemory(),
+        enabled: current.enabled,
+      });
+      // Snapshots written before 2026-12-25 are JSON strings and hold no memory.
+      await tx`
+        update chat_sessions
+        set context_snapshot = context_snapshot - 'userMemory'
+        where profile_id = ${profile.id}
+          and jsonb_typeof(context_snapshot) = 'object'
+          and context_snapshot ? 'userMemory'
+      `;
+    });
+  }
+
+  private async selectNutritionMemory(
+    sql: SqlExecutor,
+    profileId: string,
+  ): Promise<UserNutritionMemory | undefined> {
+    const [row] = await sql<UserNutritionMemory[]>`
+      select
+        enabled,
+        dietary_preferences as "dietaryPreferences",
         allergies,
-        disliked_foods,
-        coaching_notes
-      )
-      values (
-        ${profile.id},
-        ${nextDietaryPreferences},
-        ${nextAllergies},
-        ${nextDislikedFoods},
-        ${nextCoachingNotes}
-      )
-      on conflict (profile_id) do update set
-        dietary_preferences = excluded.dietary_preferences,
-        allergies = excluded.allergies,
-        disliked_foods = excluded.disliked_foods,
-        coaching_notes = excluded.coaching_notes,
-        updated_at = now()
-      returning
-        dietary_preferences,
-        allergies,
-        disliked_foods,
-        coaching_notes,
-        updated_at::text as updated_at
+        disliked_foods as "dislikedFoods",
+        coaching_notes as "coachingNotes",
+        updated_at::text as "updatedAt"
+      from user_nutrition_memory
+      where profile_id = ${profileId}
     `;
+    return row ? { ...row } : undefined;
+  }
 
-    return {
-      dietaryPreferences: row?.dietary_preferences ?? nextDietaryPreferences,
-      allergies: row?.allergies ?? nextAllergies,
-      dislikedFoods: row?.disliked_foods ?? nextDislikedFoods,
-      coachingNotes: row?.coaching_notes ?? nextCoachingNotes,
-      updatedAt: row?.updated_at ?? new Date().toISOString(),
-    };
+  /** Holds the row until the transaction ends, so two saves cannot drop each other's entries. */
+  private async lockNutritionMemory(
+    tx: SqlExecutor,
+    profileId: string,
+  ): Promise<UserNutritionMemory> {
+    await tx`
+      insert into user_nutrition_memory (profile_id)
+      values (${profileId})
+      on conflict (profile_id) do nothing
+    `;
+    await tx`select 1 from user_nutrition_memory where profile_id = ${profileId} for update`;
+    return (await this.selectNutritionMemory(tx, profileId)) ?? emptyNutritionMemory();
+  }
+
+  private async saveNutritionMemory(
+    tx: SqlExecutor,
+    profileId: string,
+    memory: UserNutritionMemory,
+  ): Promise<UserNutritionMemory> {
+    await tx`
+      update user_nutrition_memory
+      set
+        enabled = ${memory.enabled},
+        dietary_preferences = ${memory.dietaryPreferences},
+        allergies = ${memory.allergies},
+        disliked_foods = ${memory.dislikedFoods},
+        coaching_notes = ${memory.coachingNotes},
+        updated_at = now()
+      where profile_id = ${profileId}
+    `;
+    return (await this.selectNutritionMemory(tx, profileId)) ?? memory;
   }
 
   async getMeal(mealId: string) {
@@ -4364,6 +4359,7 @@ export class PostgresStore implements AppRepository {
     const rows = await tx<(UserNutritionMemory & { profileId: string })[]>`
       select
         profile_id::text as "profileId",
+        enabled,
         dietary_preferences as "dietaryPreferences",
         allergies,
         disliked_foods as "dislikedFoods",
@@ -4390,6 +4386,7 @@ export class PostgresStore implements AppRepository {
     await tx`
       update user_nutrition_memory
       set
+        enabled = ${merged.enabled},
         dietary_preferences = ${merged.dietaryPreferences},
         allergies = ${merged.allergies},
         disliked_foods = ${merged.dislikedFoods},

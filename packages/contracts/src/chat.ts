@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { chatMemoryUpdateSchema } from "./nutrition-memory.js";
 
 export const chatMessageRoleSchema = z.enum(["user", "assistant"]);
 export type ChatMessageRole = z.infer<typeof chatMessageRoleSchema>;
@@ -25,6 +26,8 @@ export type CreateChatSessionResponse = z.infer<typeof createChatSessionResponse
 export const sendChatMessageRequestSchema = z.object({
   sessionId: z.string().uuid(),
   message: z.string().trim().min(1).max(1000),
+  /** Sent by app versions that can show, confirm and delete remembered preferences. */
+  supportsMemory: z.boolean().optional(),
 });
 export type SendChatMessageRequest = z.infer<typeof sendChatMessageRequestSchema>;
 
@@ -32,6 +35,8 @@ export const sendChatMessageResponseSchema = z.object({
   sessionId: z.string().uuid(),
   reply: chatMessageSchema,
   suggestedFollowUps: z.array(z.string()).max(3),
+  /** Present only when this message changed or could change the user's memory. */
+  memory: chatMemoryUpdateSchema.optional(),
   usage: z.object({
     turnNumber: z.number().int().positive(),
     maxTurns: z.number().int().positive(),

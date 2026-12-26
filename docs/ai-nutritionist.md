@@ -1195,7 +1195,30 @@ pnpm mobile:analyze
   `properties`, and the declarations go out with every message.
 - **Limited lists carry `hasMore`,** so `count` is never presented as a complete total when it is not.
 - **One message makes at most three model calls** (`MAX_TOOL_ROUNDS` in `routes/chat.ts`).
-- **Nothing writes nutrition memory yet.** Account linking merges it and account deletion removes it.
+- **Deploy order for the memory switch:** apply `add_nutrition_memory_switch` before the API that reads it.
+
+### Saving Memory From Chat
+
+Saving is off by default. It needs all three:
+
+1. `CHAT_MEMORY_SAVING_ENABLED=true` on the API. Set it once an app version with the memory screen is
+   released.
+2. `supportsMemory: true` on the chat message. Only send it from app versions where the user can see,
+   confirm and delete what is stored.
+3. The user has not switched memory off (`enabled`).
+
+- The model asks through the `remember_preference` tool. Nothing is stored until the reply succeeds, so
+  a failed or off-topic message saves nothing.
+- **Each item must quote the user's own words from that message.** This stops guesses from meal logs
+  being stored as facts.
+- **Allergies and intolerances are never saved from chat.** They come back in `memory.needsConfirmation`.
+  The app asks the user, then calls `POST /v1/chat/nutritionist/memory/entries`.
+- Medical conditions, medicines, pregnancy and weight are not collected.
+- Entries are never logged. The memory routes skip the idempotency store, which keeps response bodies.
+- Deleting memory also clears the copy in past chat snapshots. Chat messages stay until the user
+  deletes the chat. A chat already open can keep using the old snapshot until it ends (30 minutes at
+  most).
+- Account linking merges both memories, and stays off if either was off. Account deletion removes it.
 
 ## Topic Check
 

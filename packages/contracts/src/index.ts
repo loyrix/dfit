@@ -9,3 +9,4 @@ export * from "./profiles.js";
 export * from "./scans.js";
 export * from "./subscriptions.js";
 export * from "./chat.js";
+export * from "./nutrition-memory.js";

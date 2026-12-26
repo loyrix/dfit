@@ -1,3 +1,4 @@
+import type { NutritionMemoryEntry } from "@logmyplate/contracts";
 import { randomUUID } from "node:crypto";
 import {
   calculateRewardedAdState,
@@ -47,6 +48,7 @@ import type {
   AiChatSettings,
   UserNutritionMemory,
   UpsertUserNutritionMemoryInput,
+  AddNutritionMemoryEntriesResult,
   NutritionTrendsInput,
   NutritionTrendsSummary,
   FrequentFoodsInput,
@@ -63,8 +65,10 @@ import {
 } from "../services/nutritionist-dates.js";
 import {
   buildNutritionTrendsFromBuckets,
+  addEntriesToNutritionMemory,
+  applyNutritionMemoryUpdate,
+  emptyNutritionMemory,
   mergeNutritionMemory,
-  sanitizeMemoryList,
   type DailyMealTypeBucket,
 } from "../services/nutritionist-analytics.js";
 
@@ -1103,54 +1107,55 @@ export class InMemoryStore implements AppRepository {
 
   async getUserNutritionMemory(): Promise<UserNutritionMemory> {
     const profile = await this.getProfile();
-    const existing = this.nutritionMemory.get(profile.id);
-    if (!existing) {
-      return {
-        dietaryPreferences: [],
-        allergies: [],
-        dislikedFoods: [],
-        coachingNotes: [],
-      };
-    }
-    return {
-      dietaryPreferences: [...existing.dietaryPreferences],
-      allergies: [...existing.allergies],
-      dislikedFoods: [...existing.dislikedFoods],
-      coachingNotes: [...existing.coachingNotes],
-      updatedAt: existing.updatedAt,
-    };
+    return structuredClone(this.nutritionMemory.get(profile.id) ?? emptyNutritionMemory());
   }
 
   async upsertUserNutritionMemory(
     input: UpsertUserNutritionMemoryInput,
   ): Promise<UserNutritionMemory> {
     const profile = await this.getProfile();
-    const existing = await this.getUserNutritionMemory();
-    const updated: UserNutritionMemory = {
-      dietaryPreferences:
-        input.dietaryPreferences !== undefined
-          ? sanitizeMemoryList(input.dietaryPreferences)
-          : existing.dietaryPreferences,
-      allergies:
-        input.allergies !== undefined ? sanitizeMemoryList(input.allergies) : existing.allergies,
-      dislikedFoods:
-        input.dislikedFoods !== undefined
-          ? sanitizeMemoryList(input.dislikedFoods)
-          : existing.dislikedFoods,
-      coachingNotes:
-        input.coachingNotes !== undefined
-          ? sanitizeMemoryList(input.coachingNotes)
-          : existing.coachingNotes,
-      updatedAt: new Date().toISOString(),
-    };
-    this.nutritionMemory.set(profile.id, updated);
-    return {
-      ...updated,
-      dietaryPreferences: [...updated.dietaryPreferences],
-      allergies: [...updated.allergies],
-      dislikedFoods: [...updated.dislikedFoods],
-      coachingNotes: [...updated.coachingNotes],
-    };
+    return this.saveNutritionMemory(
+      profile.id,
+      applyNutritionMemoryUpdate(
+        this.nutritionMemory.get(profile.id) ?? emptyNutritionMemory(),
+        input,
+      ),
+    );
+  }
+
+  async addNutritionMemoryEntries(
+    entries: NutritionMemoryEntry[],
+  ): Promise<AddNutritionMemoryEntriesResult> {
+    const profile = await this.getProfile();
+    const current = this.nutritionMemory.get(profile.id) ?? emptyNutritionMemory();
+    const result = addEntriesToNutritionMemory(current, entries);
+    if (result.added.length === 0) return result;
+    return { ...result, memory: this.saveNutritionMemory(profile.id, result.memory) };
+  }
+
+  async clearUserNutritionMemory(): Promise<void> {
+    const profile = await this.getProfile();
+    const current = this.nutritionMemory.get(profile.id);
+    if (current) {
+      this.saveNutritionMemory(profile.id, {
+        ...emptyNutritionMemory(),
+        enabled: current.enabled,
+      });
+    }
+    for (const session of this.chatSessions.values()) {
+      if (session.profileId !== profile.id) continue;
+      const snapshot = session.contextSnapshot;
+      if (snapshot && typeof snapshot === "object" && "userMemory" in snapshot) {
+        const { userMemory: _removed, ...rest } = snapshot as Record<string, unknown>;
+        session.contextSnapshot = rest;
+      }
+    }
+  }
+
+  private saveNutritionMemory(profileId: string, memory: UserNutritionMemory): UserNutritionMemory {
+    const saved = { ...structuredClone(memory), updatedAt: new Date().toISOString() };
+    this.nutritionMemory.set(profileId, saved);
+    return structuredClone(saved);
   }
 
   async getMeal(mealId: string) {

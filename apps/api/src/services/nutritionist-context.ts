@@ -32,7 +32,7 @@ export type NutritionistContext = {
     dailyCalorieTarget?: number;
     bmrCalories?: number;
   };
-  userMemory?: Omit<UserNutritionMemory, "updatedAt">;
+  userMemory?: Omit<UserNutritionMemory, "enabled" | "updatedAt">;
   today: {
     date: string;
     dayOfWeek?: string;
@@ -230,14 +230,15 @@ export const assembleNutritionistContext = async (
 
   const streak = calculateMealStreaks(mealDates, effectiveTimezone, now);
   const recentDays = buildRecentCalendarStrip(today, 14);
-  const formattedMemory = hasNutritionMemory(memory)
-    ? {
-        dietaryPreferences: memory.dietaryPreferences,
-        allergies: memory.allergies,
-        dislikedFoods: memory.dislikedFoods,
-        coachingNotes: memory.coachingNotes,
-      }
-    : undefined;
+  const formattedMemory =
+    memory.enabled && hasNutritionMemory(memory)
+      ? {
+          dietaryPreferences: memory.dietaryPreferences,
+          allergies: memory.allergies,
+          dislikedFoods: memory.dislikedFoods,
+          coachingNotes: memory.coachingNotes,
+        }
+      : undefined;
   const sharedContext = {
     timezone: effectiveTimezone,
     recentDays,
