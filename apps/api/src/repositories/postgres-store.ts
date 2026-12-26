@@ -12,6 +12,7 @@ import {
   calculateRewardedAdState,
   buildLearnedFoodCandidate,
   createMealSummary,
+  monthlyScanWindow,
   normalizeFoodText,
   sumTotals,
   rewardedAdsPerScan,
@@ -20,6 +21,7 @@ import {
   type FoodRecord,
   type LearnedFoodCandidate,
   type MealSummary,
+  type MonthlyScanWindow,
   type PortionUnit,
   type ScanCreditState,
 } from "@logmyplate/domain";
@@ -314,30 +316,17 @@ const subscriptionEntitlementIsActive = (
   return Date.parse(currentPeriodEnd) > Date.now();
 };
 
-// Gap #8: UTC monthly period fallback for promotional entitlements (intentional: no store
-// subscription means there is no authoritative period, so we fall back to the current UTC month).
-const subscriptionPeriod = (
-  entitlement: SubscriptionEntitlementRow | UpsertSubscriptionEntitlementInput | undefined,
-): { periodStart: string; periodEnd: string } => {
-  const now = new Date();
-  const currentPeriodStart =
-    entitlement && "current_period_start" in entitlement
-      ? entitlement.current_period_start
-      : entitlement?.currentPeriodStart;
-  const currentPeriodEnd =
-    entitlement && "current_period_end" in entitlement
-      ? entitlement.current_period_end
-      : entitlement?.currentPeriodEnd;
-  const start = currentPeriodStart
-    ? new Date(currentPeriodStart)
-    : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const end = currentPeriodEnd
-    ? new Date(currentPeriodEnd)
-    : new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
-  return {
-    periodStart: start.toISOString().slice(0, 10),
-    periodEnd: end.toISOString().slice(0, 10),
-  };
+/** The scan-limit month `today` is in, using the profile's local dates. */
+const premiumScanWindow = (
+  periodStart: string | null | undefined,
+  timezone: string | undefined,
+  today: string,
+): MonthlyScanWindow => {
+  const startedAt = new Date(periodStart ?? Number.NaN);
+  return monthlyScanWindow(
+    Number.isNaN(startedAt.getTime()) ? undefined : localDateForTimezone(timezone, startedAt),
+    today,
+  );
 };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -3953,16 +3942,16 @@ export class PostgresStore implements AppRepository {
   ): Promise<SubscriptionStatusState["usage"]> {
     const monthlyLimit = config.revenueCat.premiumMonthlyScanLimit;
     const dailyLimit = config.revenueCat.premiumDailyScanLimit;
-    const { periodStart, periodEnd } = subscriptionPeriod(entitlement);
     const today = localDateForTimezone(profile.timezone);
+    const window = premiumScanWindow(entitlement.current_period_start, profile.timezone, today);
     const [usage] = await this.sql<PremiumUsageRow[]>`
       select
         coalesce(sum(used), 0)::int as used_this_period,
         coalesce(sum(used) filter (where local_date = ${today}), 0)::int as used_today
       from premium_scan_usage
       where profile_id = ${profile.id}
-        and period_start = ${periodStart}
-        and period_end = ${periodEnd}
+        and local_date >= ${window.start}
+        and local_date < ${window.end}
     `;
 
     return subscriptionUsageFromCounts(
@@ -3977,14 +3966,8 @@ export class PostgresStore implements AppRepository {
     const status = await this.getSubscriptionStatusForProfile(profile);
     if (!status.active || status.usage.premiumRemaining <= 0) return false;
 
-    const { periodStart, periodEnd } = subscriptionPeriod({
-      appUserId: status.appUserId,
-      entitlementId: status.entitlementId,
-      status: status.status,
-      currentPeriodStart: status.currentPeriodStart,
-      currentPeriodEnd: status.currentPeriodEnd,
-    });
     const today = localDateForTimezone(profile.timezone);
+    const window = premiumScanWindow(status.currentPeriodStart, profile.timezone, today);
     const monthlyLimit = config.revenueCat.premiumMonthlyScanLimit;
     const dailyLimit = config.revenueCat.premiumDailyScanLimit;
 
@@ -3995,12 +3978,12 @@ export class PostgresStore implements AppRepository {
           coalesce(sum(used) filter (where local_date = ${today}), 0)::int as used_today
         from premium_scan_usage
         where profile_id = ${profile.id}
-          and period_start = ${periodStart}
-          and period_end = ${periodEnd}
+          and local_date >= ${window.start}
+          and local_date < ${window.end}
       ),
       ins as (
         insert into premium_scan_usage (profile_id, period_start, period_end, local_date, used)
-        select ${profile.id}, ${periodStart}, ${periodEnd}, ${today}, 1
+        select ${profile.id}, ${window.start}, ${window.end}, ${today}, 1
         from totals
         where totals.used_today < ${dailyLimit}
           and totals.used_this_period < ${monthlyLimit}
@@ -5096,19 +5079,19 @@ export class PostgresStore implements AppRepository {
 
 const localDate = () => new Date().toISOString().slice(0, 10);
 
-const localDateForTimezone = (timezone: string | undefined): string => {
-  if (!timezone) return localDate();
+const localDateForTimezone = (timezone: string | undefined, at = new Date()): string => {
+  if (!timezone) return at.toISOString().slice(0, 10);
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone: timezone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).formatToParts(new Date());
+    }).formatToParts(at);
     const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
     return `${byType.year}-${byType.month}-${byType.day}`;
   } catch {
-    return localDate();
+    return at.toISOString().slice(0, 10);
   }
 };
 

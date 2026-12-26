@@ -4,6 +4,7 @@ import {
   calculateRewardedAdState,
   createMealSummary,
   findFoodById,
+  monthlyScanWindow,
   rewardedAdsPerScan,
   rewardedDailyScanLimit,
   searchFoods,
@@ -11,6 +12,7 @@ import {
   sumTotals,
   type FoodRecord,
   type MealSummary,
+  type MonthlyScanWindow,
   type ScanCreditState,
 } from "@logmyplate/domain";
 import type {
@@ -114,30 +116,27 @@ const subscriptionEntitlementIsActive = (
   return Date.parse(entitlement.currentPeriodEnd) > Date.now();
 };
 
-const subscriptionPeriod = (
-  entitlement: UpsertSubscriptionEntitlementInput | undefined,
-): { periodStart: string; periodEnd: string } => {
-  const now = new Date();
-  const start = entitlement?.currentPeriodStart
-    ? new Date(entitlement.currentPeriodStart)
-    : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const end = entitlement?.currentPeriodEnd
-    ? new Date(entitlement.currentPeriodEnd)
-    : new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
-  return {
-    periodStart: start.toISOString().slice(0, 10),
-    periodEnd: end.toISOString().slice(0, 10),
-  };
+/** The scan-limit month `today` is in, using the profile's local dates. */
+const premiumScanWindow = (
+  periodStart: string | null | undefined,
+  timezone: string,
+  today: string,
+): MonthlyScanWindow => {
+  const startedAt = new Date(periodStart ?? Number.NaN);
+  return monthlyScanWindow(
+    Number.isNaN(startedAt.getTime()) ? undefined : localDateForTimezone(timezone, startedAt),
+    today,
+  );
 };
 
-const localDateForTimezone = (timezone: string): string => {
+const localDateForTimezone = (timezone: string, at = new Date()): string => {
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone: timezone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).formatToParts(new Date());
+    }).formatToParts(at);
     const year = parts.find((part) => part.type === "year")?.value;
     const month = parts.find((part) => part.type === "month")?.value;
     const day = parts.find((part) => part.type === "day")?.value;
@@ -145,7 +144,7 @@ const localDateForTimezone = (timezone: string): string => {
   } catch {
     // Fall through to UTC when the device sends an invalid timezone.
   }
-  return new Date().toISOString().slice(0, 10);
+  return at.toISOString().slice(0, 10);
 };
 
 export class InMemoryStore implements AppRepository {
@@ -1350,13 +1349,16 @@ export class InMemoryStore implements AppRepository {
       return emptySubscriptionUsage(monthlyLimit, dailyLimit);
     }
 
-    const { periodStart } = subscriptionPeriod(entitlement);
     const today = localDateForTimezone(profile.timezone);
+    const window = premiumScanWindow(entitlement?.currentPeriodStart, profile.timezone, today);
+    const keyPrefix = `${profile.id}:`;
     let usedThisPeriod = 0;
     for (const [key, used] of this.premiumScanUsage.entries()) {
-      if (key.startsWith(`${profile.id}:${periodStart}:`)) usedThisPeriod += used;
+      if (!key.startsWith(keyPrefix)) continue;
+      const date = key.slice(keyPrefix.length);
+      if (date >= window.start && date < window.end) usedThisPeriod += used;
     }
-    const usedToday = this.premiumScanUsage.get(`${profile.id}:${periodStart}:${today}`) ?? 0;
+    const usedToday = this.premiumScanUsage.get(`${keyPrefix}${today}`) ?? 0;
     return subscriptionUsage(monthlyLimit, dailyLimit, usedThisPeriod, usedToday);
   }
 
@@ -1366,9 +1368,7 @@ export class InMemoryStore implements AppRepository {
     const status = this.subscriptionStatusFor(profile);
     if (status.usage.premiumRemaining <= 0) return false;
 
-    const { periodStart } = subscriptionPeriod(entitlement);
-    const today = localDateForTimezone(profile.timezone);
-    const key = `${profile.id}:${periodStart}:${today}`;
+    const key = `${profile.id}:${localDateForTimezone(profile.timezone)}`;
     this.premiumScanUsage.set(key, (this.premiumScanUsage.get(key) ?? 0) + 1);
     return true;
   }
