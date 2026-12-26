@@ -289,6 +289,20 @@ class _PremiumPaywallSheetState extends State<PremiumPaywallSheet> {
       _restoring = true;
       _error = null;
     });
+
+    try {
+      final restored = await widget.onRestore();
+      if (!mounted) return;
+      if (restored) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      setState(() => _error = 'No active Premium purchase was found.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _restoring = false);
+    }
   }
 
   Future<void> _retryLoadOffering() async {
@@ -316,20 +330,6 @@ class _PremiumPaywallSheetState extends State<PremiumPaywallSheet> {
       }
     } finally {
       if (mounted) setState(() => _retryingOffering = false);
-    }
-
-    try {
-      final restored = await widget.onRestore();
-      if (!mounted) return;
-      if (restored) {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      setState(() => _error = 'No active Premium purchase was found.');
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
-    } finally {
-      if (mounted) setState(() => _restoring = false);
     }
   }
 
