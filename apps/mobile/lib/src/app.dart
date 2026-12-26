@@ -22,6 +22,7 @@ import 'screens/camera_screen.dart';
 import 'screens/chat_history_screen.dart';
 import 'screens/health_target_screen.dart';
 import 'screens/meal_detail_screen.dart';
+import 'screens/nutrition_memory_screen.dart';
 import 'screens/nutritionist_chat_screen.dart';
 import 'screens/paywall_screen.dart';
 import 'screens/manage_subscription_sheet.dart';
@@ -331,6 +332,7 @@ class _LogMyPlateAppState extends State<LogMyPlateApp> {
                           onOpenAccount: _openProfileAccount,
                           onOpenPaywall: _openPaywall,
                           onManage: _openManageSubscription,
+                          onOpenNutritionMemory: _openNutritionMemory,
                           onDeleteAccount: _deleteProfileFromAccount,
                           onSignOut: _signOutFromProfile,
                         ),
@@ -598,6 +600,15 @@ class _LogMyPlateAppState extends State<LogMyPlateApp> {
     );
 
     controller.dispose();
+  }
+
+  Future<void> _openNutritionMemory() async {
+    await _navigatorKey.currentState!.push<void>(
+      logmyplatePageRoute<void>(
+        builder: (_) =>
+            NutritionMemoryScreen(apiClient: _journalController.apiClient),
+      ),
+    );
   }
 
   Future<void> _pushCameraFlow({

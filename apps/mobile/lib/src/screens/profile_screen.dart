@@ -23,6 +23,7 @@ class ProfileScreen extends StatelessWidget {
     required this.onOpenAccount,
     this.onOpenPaywall,
     this.onManage,
+    this.onOpenNutritionMemory,
     required this.onDeleteAccount,
     required this.onSignOut,
     this.bottomPadding = 188,
@@ -37,6 +38,7 @@ class ProfileScreen extends StatelessWidget {
   final VoidCallback onOpenAccount;
   final VoidCallback? onOpenPaywall;
   final VoidCallback? onManage;
+  final VoidCallback? onOpenNutritionMemory;
   final Future<bool> Function() onDeleteAccount;
   final Future<void> Function() onSignOut;
   final double bottomPadding;
@@ -88,6 +90,18 @@ class ProfileScreen extends StatelessWidget {
                     subscription: subscription,
                     onTap: onOpenPaywall!,
                     onManage: onManage ?? () {},
+                  ),
+                ),
+              ],
+              if (onOpenNutritionMemory != null) ...[
+                const SizedBox(height: LogMyPlateSpacing.sectionSpacing),
+                _ProfileSection(
+                  title: 'AI Nutritionist',
+                  child: _LinkRow(
+                    icon: Icons.bookmark_outline_rounded,
+                    label: 'What your nutritionist remembers',
+                    trailingIcon: Icons.chevron_right_rounded,
+                    onTap: onOpenNutritionMemory!,
                   ),
                 ),
               ],
@@ -453,9 +467,11 @@ class _LinkRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.trailingIcon = Icons.open_in_new_rounded,
   });
 
   final IconData icon;
+  final IconData trailingIcon;
   final String label;
   final VoidCallback onTap;
 
@@ -488,11 +504,7 @@ class _LinkRow extends StatelessWidget {
                 ),
               ),
             ),
-            Icon(
-              Icons.open_in_new_rounded,
-              color: colors.textTertiary,
-              size: 17,
-            ),
+            Icon(trailingIcon, color: colors.textTertiary, size: 17),
           ],
         ),
       ),

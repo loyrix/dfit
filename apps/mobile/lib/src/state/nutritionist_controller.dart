@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/chat.dart';
+import '../models/nutrition_memory.dart';
 import '../services/logmyplate_api_client.dart';
 
 class NutritionistController extends ChangeNotifier {
@@ -63,6 +64,84 @@ class NutritionistController extends ChangeNotifier {
   bool _premiumRequired = false;
   bool get premiumRequired => _premiumRequired;
 
+  /// Remembered since the user's last message.
+  List<NutritionMemoryEntry> _savedToMemory = [];
+  List<NutritionMemoryEntry> get savedToMemory =>
+      List.unmodifiable(_savedToMemory);
+
+  /// Allergies waiting for a yes or no. Kept across messages until answered.
+  final List<NutritionMemoryEntry> _pendingAllergies = [];
+  final List<NutritionMemoryEntry> _declinedAllergies = [];
+  NutritionMemoryEntry? get pendingAllergy => _pendingAllergies.firstOrNull;
+
+  bool _savingAllergy = false;
+  bool get savingAllergy => _savingAllergy;
+
+  String? _allergyError;
+  String? get allergyError => _allergyError;
+
+  Future<void> confirmAllergy() async {
+    final entry = pendingAllergy;
+    if (entry == null || _savingAllergy) return;
+    _savingAllergy = true;
+    _allergyError = null;
+    notifyListeners();
+    try {
+      await _apiClient.addNutritionMemoryEntry(entry);
+      if (_pendingAllergies.remove(entry)) {
+        _savedToMemory = [..._savedToMemory, entry];
+      }
+    } on LogMyPlateApiException catch (e) {
+      _allergyError = e.errorCode == 'nutrition_memory_full'
+          ? 'Your allergy list is full. Remove one from Nutritionist memory first.'
+          : 'Could not save this. Please try again.';
+    } catch (e) {
+      _allergyError = 'Could not save this. Check your network and try again.';
+    } finally {
+      _savingAllergy = false;
+      notifyListeners();
+    }
+  }
+
+  void declineAllergy() {
+    if (_pendingAllergies.isEmpty || _savingAllergy) return;
+    _declinedAllergies.add(_pendingAllergies.removeAt(0));
+    _allergyError = null;
+    notifyListeners();
+  }
+
+  void _applyMemoryUpdate(ChatMemoryUpdate update) {
+    _savedToMemory = update.saved;
+    for (final entry in update.needsConfirmation) {
+      final alreadyAsked = [
+        ..._pendingAllergies,
+        ..._declinedAllergies,
+      ].any(entry.matches);
+      if (!alreadyAsked) _pendingAllergies.add(entry);
+    }
+  }
+
+  void _resetMemoryPrompts() {
+    _savedToMemory = [];
+    _pendingAllergies.clear();
+    _declinedAllergies.clear();
+    _allergyError = null;
+  }
+
+  bool _disposed = false;
+
+  /// A save can finish after the chat is closed.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   Future<void> loadExistingSession(String sessionId) async {
     _loadingHistory = true;
     _readOnly = true;
@@ -77,6 +156,7 @@ class NutritionistController extends ChangeNotifier {
       _sessionId = sessionId;
       _messages.clear();
       _messages.addAll(history.messages);
+      _resetMemoryPrompts();
       _turnNumber = history.turnCount;
       _maxTurns = history.maxTurns;
       _suggestedFollowUps = [];
@@ -107,6 +187,7 @@ class NutritionistController extends ChangeNotifier {
       _sessionId = chatSession.sessionId;
       _messages.clear();
       _messages.add(chatSession.welcomeMessage);
+      _resetMemoryPrompts();
       _suggestedFollowUps = chatSession.suggestedPrompts;
       _turnNumber = 0;
       _maxTurns = chatSession.maxTurns;
@@ -139,6 +220,7 @@ class NutritionistController extends ChangeNotifier {
     _sendingMessage = true;
     _error = null;
     _suggestedFollowUps = [];
+    _savedToMemory = [];
     notifyListeners();
 
     try {
@@ -147,6 +229,7 @@ class NutritionistController extends ChangeNotifier {
         message: text,
       );
       _messages.add(reply.reply);
+      _applyMemoryUpdate(reply.memory);
       _suggestedFollowUps = reply.suggestedFollowUps;
       _turnNumber = reply.turnNumber;
       _maxTurns = reply.maxTurns;

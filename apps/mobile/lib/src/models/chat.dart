@@ -1,3 +1,5 @@
+import 'nutrition_memory.dart';
+
 class ChatSession {
   const ChatSession({
     required this.sessionId,
@@ -68,6 +70,7 @@ class ChatReply {
     required this.maxTurns,
     required this.sessionsUsedToday,
     required this.maxSessionsPerDay,
+    this.memory = const ChatMemoryUpdate(),
   });
 
   final String sessionId;
@@ -77,6 +80,7 @@ class ChatReply {
   final int maxTurns;
   final int sessionsUsedToday;
   final int maxSessionsPerDay;
+  final ChatMemoryUpdate memory;
 
   bool get sessionComplete => turnNumber >= maxTurns;
 
@@ -87,6 +91,7 @@ class ChatReply {
       suggestedFollowUps: (json['suggestedFollowUps'] as List<dynamic>)
           .map((e) => e as String)
           .toList(),
+      memory: ChatMemoryUpdate.fromJson(json['memory']),
       turnNumber: (json['usage'] as Map<String, dynamic>)['turnNumber'] as int,
       maxTurns: (json['usage'] as Map<String, dynamic>)['maxTurns'] as int,
       sessionsUsedToday:

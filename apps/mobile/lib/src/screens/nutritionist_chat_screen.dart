@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../state/nutritionist_controller.dart';
 import '../theme/logmyplate_colors.dart';
 import '../theme/logmyplate_theme.dart';
+import '../widgets/chat_memory_cards.dart';
 import '../widgets/chat_message_bubble.dart';
 import '../widgets/chat_typing_indicator.dart';
 import '../widgets/glass/glass_backdrop.dart';
@@ -16,6 +17,7 @@ import '../widgets/nutritionist_suggested_chip.dart';
 import 'package:logmyplate_mobile/src/widgets/glass/glass_wrapper.dart';
 import '../services/logmyplate_api_client.dart';
 import 'chat_history_screen.dart';
+import 'nutrition_memory_screen.dart';
 
 class NutritionistChatScreen extends StatefulWidget {
   const NutritionistChatScreen({
@@ -379,6 +381,28 @@ class _NutritionistChatScreenState extends State<NutritionistChatScreen> {
       );
     }
 
+    final pendingAllergy = ctrl.pendingAllergy;
+    // Listed from the bottom of the chat upwards.
+    final memoryCards = <Widget>[
+      if (pendingAllergy != null)
+        ChatAllergyPrompt(
+          entry: pendingAllergy,
+          saving: ctrl.savingAllergy,
+          error: ctrl.allergyError,
+          onConfirm: ctrl.confirmAllergy,
+          onDecline: ctrl.declineAllergy,
+        ),
+      if (ctrl.savedToMemory.isNotEmpty)
+        ChatMemorySavedNote(
+          entries: ctrl.savedToMemory,
+          onView: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => NutritionMemoryScreen(apiClient: ctrl.apiClient),
+            ),
+          ),
+        ),
+    ];
+
     return ListView.builder(
       controller: _scrollController,
       reverse: true,
@@ -387,7 +411,8 @@ class _NutritionistChatScreenState extends State<NutritionistChatScreen> {
           ctrl.messages.length +
           (ctrl.sendingMessage ? 1 : 0) +
           ((ctrl.sessionComplete && !ctrl.readOnly) ? 1 : 0) +
-          ((ctrl.error != null && ctrl.messages.isNotEmpty) ? 1 : 0),
+          ((ctrl.error != null && ctrl.messages.isNotEmpty) ? 1 : 0) +
+          memoryCards.length,
       itemBuilder: (context, index) {
         int currentIndex = index;
 
@@ -442,6 +467,14 @@ class _NutritionistChatScreenState extends State<NutritionistChatScreen> {
           }
           currentIndex--;
         }
+
+        if (currentIndex < memoryCards.length) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: memoryCards[currentIndex],
+          );
+        }
+        currentIndex -= memoryCards.length;
 
         if (currentIndex < 0 || currentIndex >= ctrl.messages.length) {
           return const SizedBox.shrink();

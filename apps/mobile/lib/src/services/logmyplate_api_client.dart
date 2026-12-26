@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../models/captured_meal_photo.dart';
 import '../models/auth_session.dart';
 import '../models/chat.dart';
+import '../models/nutrition_memory.dart';
 import '../models/meal.dart';
 import 'account_session_store.dart';
 import 'app_build_info.dart';
@@ -560,7 +561,12 @@ class LogMyPlateApiClient {
     final response = await _httpClient.post(
       Uri.parse('$baseUrl/v1/chat/nutritionist/message'),
       headers: await _headers(contentTypeJson: true),
-      body: jsonEncode({'sessionId': sessionId, 'message': message}),
+      body: jsonEncode({
+        'sessionId': sessionId,
+        'message': message,
+        // This version can show, confirm and delete what the API remembers.
+        'supportsMemory': true,
+      }),
     );
     _throwIfBad(response);
     return ChatReply.fromJson(
@@ -600,6 +606,52 @@ class LogMyPlateApiClient {
       body: jsonEncode({'sessionIds': sessionIds}),
     );
     _throwIfBad(response);
+  }
+
+  Future<NutritionMemory> getNutritionMemory() async {
+    final response = await _httpClient.get(
+      Uri.parse('$baseUrl/v1/chat/nutritionist/memory'),
+      headers: await _headers(),
+    );
+    return _nutritionMemoryFrom(response);
+  }
+
+  /// Fields left out are unchanged. A list that is sent replaces the stored one.
+  Future<NutritionMemory> updateNutritionMemory(
+    Map<String, dynamic> changes,
+  ) async {
+    final response = await _httpClient.patch(
+      Uri.parse('$baseUrl/v1/chat/nutritionist/memory'),
+      headers: await _headers(contentTypeJson: true),
+      body: jsonEncode(changes),
+    );
+    return _nutritionMemoryFrom(response);
+  }
+
+  Future<NutritionMemory> addNutritionMemoryEntry(
+    NutritionMemoryEntry entry,
+  ) async {
+    final response = await _httpClient.post(
+      Uri.parse('$baseUrl/v1/chat/nutritionist/memory/entries'),
+      headers: await _headers(contentTypeJson: true),
+      body: jsonEncode(entry.toJson()),
+    );
+    return _nutritionMemoryFrom(response);
+  }
+
+  Future<void> deleteNutritionMemory() async {
+    final response = await _httpClient.delete(
+      Uri.parse('$baseUrl/v1/chat/nutritionist/memory'),
+      headers: await _headers(),
+    );
+    _throwIfBad(response);
+  }
+
+  NutritionMemory _nutritionMemoryFrom(http.Response response) {
+    _throwIfBad(response);
+    return NutritionMemory.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
   }
 
   Future<Map<String, String>> _headers({
